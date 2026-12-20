@@ -1,0 +1,36 @@
+/dblens-mcp
+*.exe
+*.test
+*.out
+vendor/
+config.toml
+.env
+.DS_Store
+dist/
+.claude/
+.specify/
+specs/
+.openidea/
+scripts/
+.agents/
+
+# IDE
+.idea/
+.vscode/
+
+# Runtime logs (keep JSONL test fixtures)
+*.log
+dblens-mcp-*.jsonl
+
+# Local environment
+.env.*
+!.env.example
+
+# Temporary files
+*.tmp
+*.swp
+Thumbs.db
+
+# Python cache
+__pycache__/
+*.pyc

@@ -1,0 +1,48 @@
+# Copy to config.toml and fill it in; each user keeps their own copy.
+# Inject passwords/passphrases from the client environment via ${ENV_VAR}; do not store plaintext.
+
+[source]
+# Optional source alias for audit logs. Works with either DSN or individual fields.
+# Defaults to unknown; it is never inferred from connection details.
+# Use 1-64 ASCII letters, digits, underscores, dots or hyphens. Do not put credentials here.
+# name = "mysql-pre"
+
+# Option 1: full DSN (choose one)
+# dsn = "app:${DB_PASSWORD}@tcp(127.0.0.1:3306)/appdb?parseTime=true"
+# Option 2: individual fields (choose one)
+host = "127.0.0.1"
+port = 3306
+database = "appdb"
+user = "app_ro"
+password = "${DB_PASSWORD}"
+
+# Optional: reach MySQL through a bastion host
+# [source.ssh]
+# host = "bastion.example.com"
+# port = 22
+# user = "deploy"
+# key = "~/.ssh/id_ed25519"          # Choose either key or agent; if neither is set, SSH_AUTH_SOCK is used
+# passphrase = "${SSH_KEY_PASSPHRASE}"
+# host_key_fingerprint = "SHA256:..." # Strongly recommended
+
+[limits]
+query_timeout = "10s"
+max_rows = 1000
+pool_max_connections = 10
+
+[capabilities]
+# A switch is authorization: write = true also enables the execute tool; explain_analyze = true works the same way.
+# With no switches, only the three read-only tools are available.
+write = false
+explain_analyze = false
+
+# Optional: create a separate audit file per gateway process, not per prompt or conversation.
+# Existing configs need no changes; startup fails if the default directory is unwritable or unsafe.
+# [audit]
+# Defaults to <home>/.dblens-mcp/audit (Windows: %USERPROFILE%\.dblens-mcp\audit).
+# Relative paths resolve against this config file's directory, not the process working directory.
+# dir = "logs"
+# Defaults to 30 days; 0 disables automatic cleanup while audit logging continues. Instances sharing a directory should use the same retention.
+# retention_days = 30
+# One record per recognized tool call when healthy (including rejections); lost events are reported through stderr diagnostic counters.
+# This is local operation history, not compliance audit evidence, a durability guarantee, or proof of database commits.
