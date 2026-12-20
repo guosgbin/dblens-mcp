@@ -1,0 +1,395 @@
+package mcpserver
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/guosgbin/dblens-mcp/internal/audit"
+	"github.com/guosgbin/dblens-mcp/internal/config"
+	"github.com/guosgbin/dblens-mcp/internal/store"
+	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/mark3labs/mcp-go/server"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+)
+
+// TestAuditContract drives one full stdio session through the SDK transport and
+// pins the audit scope: every call that reaches the tool handler yields exactly
+// one v1 record; calls rejected before the handler (unknown tool, disabled tool,
+// bad request id) yield none.
+type expected struct {
+	tool, operation, code string
+	rows                  int64
+	truncated             *bool
+}
+
+func TestAuditContract(t *testing.T) {
+	db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	cfg := &config.Config{}
+	cfg.Capabilities.Write = true
+	cfg.Capabilities.ExplainAnalyze = true
+	st := &store.Store{DB: db, MaxRows: 1000, Timeout: time.Second}
+
+	rec, dir := testAuditDir(t)
+	s := NewServer(cfg, st, "contract", rec)
+
+	var want []expected
+
+	// Park the SELECT 4 call in a middleware until its cancel notification has
+	// been processed, so the cancelled-path assertions are deterministic.
+	s.Use(func(next server.ToolHandlerFunc) server.ToolHandlerFunc {
+		return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			if sql, _ := req.GetArguments()["sql"].(string); sql == "SELECT 4" {
+				<-ctx.Done()
+			}
+			return next(ctx, req)
+		}
+	})
+
+	w := openAuditWire(t, s, rec)
+	defer w.close(t)
+
+	w.send(t, initializeFrame(1, "contract"))
+	if reply := w.read(t); reply.Result == nil {
+		t.Fatal(string(reply.Error))
+	}
+
+	nextID := 2
+	call := func(name, args string, row expected) fixtureReply {
+		t.Helper()
+		want = append(want, row)
+		w.send(t, rpcCall(nextID, name, args))
+		reply := w.read(t)
+		nextID++
+		if reply.Result != nil {
+			var result struct{ IsError bool }
+			if err := json.Unmarshal(reply.Result, &result); err != nil || result.IsError != (row.code != "") {
+				t.Fatalf("%s: %s %v", name, reply.Result, err)
+			}
+		} else if row.code == "" {
+			t.Fatalf("%s: %s", name, reply.Error)
+		}
+		return reply
+	}
+	read := func(sql string, rows *sqlmock.Rows, args ...driver.Value) {
+		mock.ExpectBegin()
+		q := mock.ExpectQuery(sql)
+		if len(args) != 0 {
+			q.WithArgs(args...)
+		}
+		q.WillReturnRows(rows)
+		mock.ExpectCommit()
+	}
+
+	// Success paths.
+	for _, n := range []int{1000, 1001} {
+		rows := sqlmock.NewRows([]string{"n"})
+		for i := range n {
+			rows.AddRow(i)
+		}
+		read("SELECT 1", rows)
+		truncated := n > 1000
+		reply := call("query", `{"sql":"SELECT 1"}`, expected{"query", "SELECT", "", 1000, &truncated})
+		var result struct {
+			Content []struct{ Text string }
+			Payload struct {
+				Rows      []map[string]int
+				RowCount  int  `json:"row_count"`
+				Truncated bool `json:"truncated"`
+			}
+		}
+		if json.Unmarshal(reply.Result, &result) != nil || len(result.Content) != 1 ||
+			json.Unmarshal([]byte(result.Content[0].Text), &result.Payload) != nil ||
+			len(result.Payload.Rows) != 1000 || result.Payload.RowCount != 1000 ||
+			result.Payload.Truncated != truncated {
+			t.Fatalf("unexpected query result for %d rows", n)
+		}
+	}
+	const affected int64 = 1<<54 + 1
+	mock.ExpectExec("UPDATE t SET n=1").WillReturnResult(sqlmock.NewResult(0, affected))
+	call("execute", `{"sql":"UPDATE t SET n=1"}`, expected{"execute", "UPDATE", "", affected, nil})
+	read("EXPLAIN ANALYZE SELECT 1", sqlmock.NewRows([]string{"plan"}).AddRow("fixture"))
+	call("explain", `{"sql":"SELECT 1"}`, expected{"explain", "EXPLAIN_ANALYZE", "", 1, nil})
+	read("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME > ? ORDER BY TABLE_NAME LIMIT ?", sqlmock.NewRows([]string{"TABLE_NAME"}).AddRow("a"), "", 2)
+	call("list_tables", `{"limit":1}`, expected{"list_tables", "", "", 1, nil})
+	read("DESCRIBE `t`", sqlmock.NewRows([]string{"Field"}).AddRow("n"))
+	read("SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY INDEX_NAME, SEQ_IN_INDEX", sqlmock.NewRows([]string{"INDEX_NAME", "COLUMN_NAME", "NON_UNIQUE"}).AddRow("i", "n", 0), "t")
+	call("describe_table", `{"table":"t"}`, expected{"describe_table", "", "", 1, nil})
+
+	// Policy rejections keep their operation labels.
+	for _, tc := range []struct{ sql, operation string }{
+		{"INSERT INTO t VALUES (1)", "INSERT"}, {"UPDATE t SET n=1", "UPDATE"}, {"DELETE FROM t", "DELETE"},
+		{"REPLACE INTO t VALUES (1)", "REPLACE"}, {"CREATE TABLE t (n int)", "CREATE"},
+		{"ALTER TABLE t ADD n int", "ALTER"}, {"DROP TABLE t", "DROP"},
+		{"TRUNCATE TABLE t", "TRUNCATE"}, {"RENAME TABLE t TO b", "RENAME"},
+		{"EXPLAIN ANALYZE SELECT 1", "EXPLAIN_ANALYZE"},
+	} {
+		call("query", `{"sql":`+strconv.Quote(tc.sql)+`}`, expected{"query", tc.operation, "read_only_violation", 0, nil})
+	}
+	for _, tc := range []struct{ sql, operation string }{
+		{"SHOW TABLES", "SHOW"}, {"DESC t", "DESCRIBE"}, {"EXPLAIN SELECT 1", "EXPLAIN"},
+		{"WITH a AS (SELECT 1) SELECT * FROM a", "OTHER"},
+	} {
+		call("execute", `{"sql":`+strconv.Quote(tc.sql)+`}`, expected{"execute", tc.operation, "read_only_violation", 0, nil})
+	}
+	call("query", `{"sql":"SELECT 1; DELETE FROM t"}`, expected{"query", "OTHER", "multi_statement_rejected", 0, nil})
+	call("query", `{"sql":42}`, expected{"query", "", "invalid_input", 0, nil})
+
+	// Calls the SDK rejects before the handler: audited behavior is "none".
+	w.send(t, rpcCall(nextID, "missing", `{}`))
+	nextID++
+	if reply := w.read(t); reply.Error == nil {
+		t.Fatalf("unknown tool accepted: %s", reply.Result)
+	}
+	badID := `{"jsonrpc":"2.0","id":{"bad":1},"method":"tools/call","params":{"name":"query","arguments":{"sql":"SELECT 1"}}}`
+	w.send(t, badID)
+	if reply := w.read(t); reply.Error == nil {
+		t.Fatal("bad request id accepted")
+	}
+
+	// Database failure categories.
+	for _, tc := range []struct {
+		cause error
+		code  string
+	}{
+		{context.DeadlineExceeded, "query_timeout"},
+		{context.Canceled, "cancelled"},
+		{driver.ErrBadConn, "database_error"},
+		{errors.New("fixture failure"), "database_error"},
+	} {
+		mock.ExpectBegin()
+		mock.ExpectQuery("SELECT 2").WillReturnError(tc.cause)
+		mock.ExpectRollback()
+		call("query", `{"sql":"SELECT 2"}`, expected{"query", "SELECT", tc.code, 0, nil})
+	}
+
+	// Result encoding failure.
+	read("SELECT 3", sqlmock.NewRows([]string{"n"}).AddRow(math.NaN()))
+	call("query", `{"sql":"SELECT 3"}`, expected{"query", "SELECT", "internal_error", 0, nil})
+
+	// Cancelled while processing: a string request id so the SDK's in-flight
+	// cancellation matches (integer ids are a known mcp-go v1.10.0 gap), and a
+	// delayed query so the cancel lands while the call is in flight.
+	want = append(want, expected{"query", "SELECT", "cancelled", 0, nil})
+	// The context is cancelled in middleware, so BeginTx fails before any
+	// driver activity; there are no mock expectations for this call.
+	w.send(t, `{"jsonrpc":"2.0","id":"c1","method":"tools/call","params":{"name":"query","arguments":{"sql":"SELECT 4"}}}`)
+	w.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"c1"}}`)
+	if reply := w.read(t); reply.Result == nil {
+		t.Fatalf("cancelled call reply: %s", reply.Error)
+	}
+
+	// A cancel notification for an unknown request id must not perturb anything.
+	w.send(t, `{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":4242}}`)
+
+	w.close(t)
+	rec.Close() // drain the async queue before reading the audit file
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+	assertAuditFile(t, dir, want)
+
+	// Disabled tool: error response, still no audit record.
+	rec2, dir2 := testAuditDir(t)
+	s2 := NewServer(&config.Config{}, st, "contract2", rec2)
+	w2 := openAuditWire(t, s2, rec2)
+	w2.send(t, initializeFrame(1, "contract2"))
+	if reply := w2.read(t); reply.Result == nil {
+		t.Fatal(string(reply.Error))
+	}
+	w2.send(t, rpcCall(2, "execute", `{"sql":"UPDATE t SET n=1"}`))
+	if reply := w2.read(t); reply.Error == nil {
+		t.Fatal("disabled tool accepted")
+	}
+	w2.close(t)
+	rec2.Close()
+	assertAuditFile(t, dir2, nil)
+}
+
+// openAuditWire starts the SDK stdio transport over pipes with audit middleware attached.
+func openAuditWire(t *testing.T, s *server.MCPServer, rec *audit.Recorder) *auditWire {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	inR, inW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { inR.Close(); inW.Close(); outR.Close(); outW.Close() })
+	done := make(chan error, 1)
+	go func() {
+		err := server.NewStdioServer(s).Listen(ctx, inR, outW)
+		done <- err
+	}()
+	return &auditWire{in: inW, out: bufio.NewReader(outR), done: done}
+}
+
+type auditWire struct {
+	in   *os.File
+	out  *bufio.Reader
+	done chan error
+}
+
+func (w *auditWire) send(t *testing.T, frame string) {
+	t.Helper()
+	if _, err := w.in.WriteString(frame + "\n"); err != nil {
+		t.Fatalf("send: %v", err)
+	}
+}
+
+func (w *auditWire) read(t *testing.T) fixtureReply {
+	t.Helper()
+	line, err := w.out.ReadBytes('\n')
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	var r fixtureReply
+	if err := json.Unmarshal(line, &r); err != nil || r.JSONRPC != "2.0" || (r.Result == nil) == (r.Error == nil) {
+		t.Fatalf("invalid JSON-RPC response: %s", line)
+	}
+	return r
+}
+
+func (w *auditWire) close(t *testing.T) {
+	w.in.Close()
+	select {
+	case err := <-w.done:
+		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, io.EOF) {
+			t.Logf("transport: %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Log("transport close timeout")
+	}
+}
+
+func initializeFrame(id int, name string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":%q,"version":"fixture"}}}`, id, name)
+}
+
+func rpcCall(id int, name, args string) string {
+	return fmt.Sprintf(`{"jsonrpc":"2.0","id":%d,"method":"tools/call","params":{"name":%q,"arguments":%s}}`, id, name, args)
+}
+
+func testAuditDir(t *testing.T) (*audit.Recorder, string) {
+	t.Helper()
+	// Use a fresh private subdirectory under the test temp dir. EvalSymlinks
+	// gives a clean absolute base path for the audit directory.
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(base, "logs")
+	rec, recErr := audit.NewRecorder(audit.Options{Dir: dir, Source: "contract", RetentionDays: 0}, os.Stderr)
+	if recErr != nil {
+		t.Fatal(recErr)
+	}
+	t.Cleanup(func() { rec.Close() })
+	return rec, dir
+}
+
+func auditLines(t *testing.T, dir string) []map[string]any {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "*", "*.jsonl"))
+	if err != nil || len(paths) > 1 {
+		t.Fatal(paths, err)
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	raw, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	var out []map[string]any
+	for i, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+		d := json.NewDecoder(strings.NewReader(line))
+		d.UseNumber()
+		var row map[string]any
+		if err := d.Decode(&row); err != nil {
+			t.Fatalf("line %d: %v", i+1, err)
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+func assertAuditFile(t *testing.T, dir string, want []expected) {
+	t.Helper()
+	compiler := jsonschema.NewCompiler()
+	compiler.AssertFormat()
+	schema, err := compiler.Compile("../audit/testdata/audit-v1.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := auditLines(t, dir)
+	if len(got) != len(want) {
+		t.Fatalf("audit records = %d, want %d\n%s", len(got), len(want), got)
+	}
+	for i, row := range got {
+		if err := schema.Validate(row); err != nil {
+			t.Errorf("line %d schema: %v", i+1, err)
+		}
+		w := want[i]
+		if row["tool"] != w.tool || row["ok"] != (w.code == "") ||
+			row["rows"] != json.Number(strconv.FormatInt(w.rows, 10)) ||
+			row["seq"] != json.Number(strconv.Itoa(i+1)) ||
+			!optionalAuditField(row, "operation", w.operation, w.operation != "") ||
+			!optionalAuditField(row, "error", w.code, w.code != "") ||
+			(w.truncated == nil && !optionalAuditField(row, "truncated", nil, false)) ||
+			(w.truncated != nil && !optionalAuditField(row, "truncated", *w.truncated, true)) {
+			t.Errorf("line %d: got %s, want %+v", i+1, row, w)
+		}
+	}
+}
+
+func optionalAuditField(row map[string]any, key string, value any, present bool) bool {
+	got, ok := row[key]
+	return ok == present && (!ok || got == value)
+}
+
+// TestAuditPanic pins the middleware's panic path: exactly one internal_error
+// audit record, and the client still receives the SDK's internal panic error.
+func TestAuditPanic(t *testing.T) {
+	rec, dir := testAuditDir(t)
+	s := NewServer(&config.Config{}, &store.Store{MaxRows: 10, Timeout: time.Second}, "panic", rec)
+	s.AddTool(mcp.NewTool("query"), func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		panic("fixture panic")
+	})
+	w := openAuditWire(t, s, rec)
+	w.send(t, initializeFrame(1, "panic"))
+	if reply := w.read(t); reply.Result == nil {
+		t.Fatal(string(reply.Error))
+	}
+	w.send(t, rpcCall(2, "query", `{"sql":"SELECT 1"}`))
+	reply := w.read(t)
+	if reply.Error == nil || !bytes.Contains(reply.Error, []byte("internal panic: fixture panic")) {
+		t.Fatalf("unexpected panic reply: %s", reply.Result)
+	}
+	w.close(t)
+	rec.Close()
+	assertAuditFile(t, dir, []expected{{"query", "SELECT", "internal_error", 0, nil}})
+}
