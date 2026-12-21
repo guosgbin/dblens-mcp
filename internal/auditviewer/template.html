@@ -1,0 +1,2258 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>dblens-mcp Audit Log Viewer</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'bar-1': '#005DB8',
+        'bar-2': '#0075E5',
+        'bar-3': '#3E90FF',
+        'bar-4': '#7AACFF',
+        'light-primary': '#005AB3',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0073E0',
+        'light-on-primary-container': '#FEFCFF',
+        'light-secondary': '#405F91',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DDE2F3',
+        'light-on-secondary-container': '#181C23',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-success': '#1B6E2D',
+        'light-on-success': '#FFFFFF',
+        'light-success-container': '#D7F5DD',
+        'light-on-success-container': '#0D4719',
+        'light-background': '#F5F5F7',
+        'light-on-background': '#181C23',
+        'light-surface': '#F5F5F7',
+        'light-surface-dim': '#E5E8F2',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#FAFAFC',
+        'light-surface-container': '#FFFFFF',
+        'light-surface-container-high': '#EBEDF8',
+        'light-surface-container-highest': '#E0E2ED',
+        'light-on-surface': '#181C23',
+        'light-on-surface-variant': '#414754',
+        'light-outline': '#717786',
+        'light-outline-variant': '#D2D5DF',
+        'light-inverse-surface': '#2D3038',
+        'light-inverse-on-surface': '#EEF0FB',
+        'dark-primary': '#AAC7FF',
+        'dark-on-primary': '#003064',
+        'dark-primary-container': '#3E90FF',
+        'dark-on-primary-container': '#001E43',
+        'dark-secondary': '#AAC7FF',
+        'dark-on-secondary': '#083060',
+        'dark-secondary-container': '#264778',
+        'dark-on-secondary-container': '#D6E3FF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#5C1414',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-success': '#7CE395',
+        'dark-on-success': '#003912',
+        'dark-success-container': '#123D1E',
+        'dark-on-success-container': '#B9F6C6',
+        'dark-background': '#16181D',
+        'dark-on-background': '#E6E8EE',
+        'dark-surface': '#16181D',
+        'dark-surface-dim': '#111317',
+        'dark-surface-bright': '#2C303A',
+        'dark-surface-container-lowest': '#111317',
+        'dark-surface-container-low': '#1C1F26',
+        'dark-surface-container': '#22252D',
+        'dark-surface-container-high': '#2A2E37',
+        'dark-surface-container-highest': '#343944',
+        'dark-on-surface': '#E6E8EE',
+        'dark-on-surface-variant': '#A8ABB5',
+        'dark-outline': '#747780',
+        'dark-outline-variant': '#343944',
+        'dark-inverse-surface': '#E0E2ED',
+        'dark-inverse-on-surface': '#181C23',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+        'page-padding': '24px',
+        'sidebar-width': '300px',
+      },
+      fontFamily: {
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'kpi': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'kpi-value': ['24px', { lineHeight: '30px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'popover-enter': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'popover-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'popover-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@200..400,0&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .viewer-shell { min-height: 100vh; min-height: 100dvh; }
+    /* Size the row from the available space, not the number of events or runs. */
+    #events-scroll { contain: size; min-height: 240px; }
+    #audit-table-body > tr[data-row-index] { height: var(--event-row-height, 40px); }
+    @media (min-width: 1024px) {
+      #tab-panel-events > aside { contain: size; overflow-y: auto; }
+    }
+    @media (max-width: 1023px) {
+      /* The summaries stack below the table on narrow screens. */
+      #events-scroll { min-height: max(240px, 50dvh); }
+    }
+    #filter-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; overflow-x: auto; }
+    #filter-row > * { flex: none; white-space: nowrap; }
+    #filter-row > [role="search"] { flex: 1 1 224px; min-width: 172px; }
+    #filter-row [id^="menu-"] { position: fixed; margin: 0; max-width: calc(100vw - 16px); overflow-y: auto; white-space: normal; }
+    #menu-time { width: 540px; display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); color-scheme: light; }
+    .dark #menu-time { color-scheme: dark; }
+    #range-form .picker-anchor { position: absolute; right: 0; bottom: 0; width: 32px; height: 32px; opacity: 0; pointer-events: none; }
+    #menu-time [data-range] { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 6px 8px; border-radius: 6px; }
+    #zone-options { max-height: 12rem; overflow-y: auto; overscroll-behavior: contain; }
+    #menu-time [data-range][aria-pressed="true"]::after { content: '✓'; }
+    @media (max-width: 540px) {
+      #menu-time { grid-template-columns: minmax(0, 1fr); }
+      #range-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body text-body-md antialiased selection:bg-light-primary-container selection:text-light-on-primary-container">
+
+  <div class="viewer-shell flex flex-col w-full p-page-padding">
+    <div class="w-full max-w-[1800px] mx-auto flex grow flex-col gap-lg">
+
+      <!-- Top Bar -->
+      <header class="flex flex-wrap items-center justify-between gap-md pb-xs">
+        <div class="flex items-center gap-md">
+          <div class="w-8 h-8 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center">
+            <span class="material-symbols-outlined text-light-primary dark:text-dark-primary" style="font-size: 18px;">terminal</span>
+          </div>
+          <div class="flex items-center gap-sm">
+            <h1 class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">dblens-mcp Audit Log Viewer</h1>
+            <span class="inline-flex items-center px-sm py-xs rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">{{.Version}}</span>
+          </div>
+        </div>
+
+        <!-- macOS Segmented Tab Control (Events / Statistics) -->
+        <div role="tablist" aria-label="Viewer sections" class="inline-flex items-center p-xs rounded bg-light-surface-container-high dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant gap-xs">
+          <button type="button" role="tab" id="tab-btn-events" aria-selected="true" aria-controls="tab-panel-events" onclick="switchTab(&#39;events&#39;)" class="inline-flex items-center gap-xs px-md py-xs rounded-sm font-label text-label-sm bg-light-surface-container dark:bg-dark-surface-container-highest text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined" style="font-size: 14px;">list_alt</span>
+            <span data-design-text-token="label-sm">Events</span>
+          </button>
+          <button type="button" role="tab" id="tab-btn-statistics" aria-selected="false" aria-controls="tab-panel-statistics" onclick="switchTab(&#39;statistics&#39;)" class="inline-flex items-center gap-xs px-md py-xs rounded-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined" style="font-size: 14px;">bar_chart</span>
+            <span data-design-text-token="label-sm">Statistics</span>
+          </button>
+        </div>
+
+        <div class="flex items-center gap-md">
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Generated <time id="generated-at" datetime="{{.GeneratedAt}}">{{.GeneratedAt}}</time></span>
+
+          <!-- COMPONENT: badge-numeric -->
+          <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" title="Scanned files: {{.FileCount}}&#10;Non-empty: {{.NonEmptyFileCount}}&#10;Empty: {{.EmptyFileCount}}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface tabular-nums">
+            <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 14px;">description</span>
+            <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">{{.NonEmptyFileCount}} file{{if ne .NonEmptyFileCount 1}}s{{end}}</span>
+          </span>
+
+          <!-- macOS Segmented Theme Toggle (Dark / Light) -->
+          <div role="group" aria-label="Appearance theme" class="inline-flex items-center p-xs rounded bg-light-surface-container-high dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant gap-xs">
+            <button type="button" id="theme-dark-btn" onclick="setTheme(&#39;dark&#39;)" aria-pressed="true" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm font-label text-label-sm bg-light-surface-container dark:bg-dark-surface-container-highest text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined" style="font-size: 14px;">dark_mode</span>
+              <span data-design-text-token="label-sm">Dark</span>
+            </button>
+            <button type="button" id="theme-light-btn" onclick="setTheme(&#39;light&#39;)" aria-pressed="false" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined" style="font-size: 14px;">light_mode</span>
+              <span data-design-text-token="label-sm">Light</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- KPI Row -->
+      <section id="events-kpi-row" aria-label="Key metrics" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-md items-stretch">
+        <!-- Total calls -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+          <header class="flex items-center justify-between gap-sm">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Total calls</span>
+            <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">monitoring</span>
+          </header>
+          <div class="flex items-baseline gap-sm">
+            <span id="kpi-total" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="kpi-value">{{.TotalEvents}}</span>
+          </div>
+        </article>
+
+        <!-- Failed calls -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+          <header class="flex items-center justify-between gap-sm">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Failed calls</span>
+            <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">error</span>
+          </header>
+          <div class="flex items-baseline gap-sm">
+            <span id="kpi-failed" class="font-kpi text-kpi-value text-light-error dark:text-dark-error tabular-nums" data-design-text-token="kpi-value">{{.FailedEvents}}</span>
+          </div>
+        </article>
+
+        <!-- Average duration -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+          <header class="flex items-center justify-between gap-sm">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Average duration</span>
+            <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">schedule</span>
+          </header>
+          <div class="flex items-baseline gap-xs">
+            <span id="kpi-avg" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="kpi-value">{{printf "%.1f" .AvgDurationMS}}</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">ms</span>
+          </div>
+        </article>
+
+        <!-- P95 duration -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+          <header class="flex items-center justify-between gap-sm">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">P95 duration</span>
+            <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">speed</span>
+          </header>
+          <div class="flex items-baseline gap-xs">
+            <span id="kpi-p95" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="kpi-value">{{printf "%.1f" .P95DurationMS}}</span>
+            <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">ms</span>
+          </div>
+        </article>
+
+        <!-- Bad lines -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+          <header class="flex items-center justify-between gap-sm">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Bad lines</span>
+            <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">warning</span>
+          </header>
+          <div class="flex items-baseline gap-sm">
+            <span id="kpi-bad" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="kpi-value">{{.BadLines}}</span>
+          </div>
+        </article>
+      </section>
+
+      <!-- Shared filters for Events and Statistics -->
+      <section aria-label="Log filters" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-md px-md py-sm flex flex-wrap items-center justify-between gap-sm">
+        <div id="filter-row">
+          <!-- COMPONENT: searchbar-standard -->
+          <form data-component-id="searchbar-standard" data-component-type="searchbar" data-component-variant="standard" role="search" onsubmit="event.preventDefault()" class="relative flex items-center bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant rounded-sm px-sm h-8 w-56 focus-within:border-light-primary dark:focus-within:border-dark-primary transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant mr-xs" style="font-size: 15px;">search</span>
+            <input id="filter-search" type="search" aria-label="Search audit logs" placeholder="Search run, tool, error..." oninput="applyFilters()" class="w-full bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:ring-0">
+          </form>
+
+          <!-- Compact Popover Dropdowns -->
+          <div class="relative" data-dropdown="tool">
+            <button type="button" onclick="toggleDropdown(&#39;tool&#39;)" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Tool:</span>
+              <span id="label-tool" class="font-medium" data-design-text-token="label-md">All</span>
+              <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">expand_more</span>
+            </button>
+            <div id="menu-tool" hidden class="w-44 rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant shadow-lg z-30 py-xs">
+              <button type="button" onclick="selectFilter(&#39;tool&#39;, &#39;All&#39;)" class="w-full text-left px-md py-xs font-body text-body-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">All</button>
+              <button type="button" onclick="selectFilter(&#39;tool&#39;, &#39;query&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">query</button>
+              <button type="button" onclick="selectFilter(&#39;tool&#39;, &#39;delete&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">delete</button>
+              <button type="button" onclick="selectFilter(&#39;tool&#39;, &#39;list_tables&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">list_tables</button>
+              <button type="button" onclick="selectFilter(&#39;tool&#39;, &#39;execute&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">execute</button>
+              <button type="button" onclick="selectFilter(&#39;tool&#39;, &#39;describe_table&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">describe_table</button>
+            </div>
+          </div>
+
+          <div class="relative" data-dropdown="status">
+            <button type="button" onclick="toggleDropdown(&#39;status&#39;)" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Status:</span>
+              <span id="label-status" class="font-medium" data-design-text-token="label-md">All</span>
+              <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">expand_more</span>
+            </button>
+            <div id="menu-status" hidden class="w-36 rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant shadow-lg z-30 py-xs">
+              <button type="button" onclick="selectFilter(&#39;status&#39;, &#39;All&#39;)" class="w-full text-left px-md py-xs font-body text-body-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">All</button>
+              <button type="button" onclick="selectFilter(&#39;status&#39;, &#39;OK&#39;)" class="w-full text-left px-md py-xs font-body text-body-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">OK</button>
+              <button type="button" onclick="selectFilter(&#39;status&#39;, &#39;FAIL&#39;)" class="w-full text-left px-md py-xs font-body text-body-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">FAIL</button>
+            </div>
+          </div>
+
+          <div class="relative" data-dropdown="error">
+            <button type="button" onclick="toggleDropdown(&#39;error&#39;)" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Error:</span>
+              <span id="label-error" class="font-medium" data-design-text-token="label-md">All</span>
+              <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">expand_more</span>
+            </button>
+            <div id="menu-error" hidden class="w-48 rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant shadow-lg z-30 py-xs">
+              <button type="button" onclick="selectFilter(&#39;error&#39;, &#39;All&#39;)" class="w-full text-left px-md py-xs font-body text-body-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">All</button>
+              <button type="button" onclick="selectFilter(&#39;error&#39;, &#39;read_only_violation&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">read_only_violation</button>
+              <button type="button" onclick="selectFilter(&#39;error&#39;, &#39;tool_disabled&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">tool_disabled</button>
+              <button type="button" onclick="selectFilter(&#39;error&#39;, &#39;query_timeout&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">query_timeout</button>
+              <button type="button" onclick="selectFilter(&#39;error&#39;, &#39;syntax_error&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">syntax_error</button>
+            </div>
+          </div>
+
+          <div class="relative" data-dropdown="run">
+            <button type="button" onclick="toggleDropdown(&#39;run&#39;)" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Run:</span>
+              <span id="label-run" class="font-mono" data-design-text-token="mono-sm">All</span>
+              <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">expand_more</span>
+            </button>
+            <div id="menu-run" hidden class="w-72 rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant shadow-lg z-30 py-xs">
+              <button type="button" onclick="selectFilter(&#39;run&#39;, &#39;All&#39;)" class="w-full text-left px-md py-xs font-body text-body-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">All</button>
+              <button type="button" onclick="selectFilter(&#39;run&#39;, &#39;a1b2c3d4-...&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">a1b2c3d4-...</button>
+              <button type="button" onclick="selectFilter(&#39;run&#39;, &#39;b8e41c09-...&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">b8e41c09-...</button>
+              <button type="button" onclick="selectFilter(&#39;run&#39;, &#39;c4d90e22-...&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">c4d90e22-...</button>
+            </div>
+          </div>
+
+          <div class="relative" data-dropdown="client">
+            <button type="button" onclick="toggleDropdown(&#39;client&#39;)" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Client:</span>
+              <span id="label-client" class="font-medium" data-design-text-token="label-md">All</span>
+              <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">expand_more</span>
+            </button>
+            <div id="menu-client" hidden class="w-40 rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant shadow-lg z-30 py-xs">
+              <button type="button" onclick="selectFilter(&#39;client&#39;, &#39;All&#39;)" class="w-full text-left px-md py-xs font-body text-body-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">All</button>
+              <button type="button" onclick="selectFilter(&#39;client&#39;, &#39;demo&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">demo</button>
+              <button type="button" onclick="selectFilter(&#39;client&#39;, &#39;cursor-local&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">cursor-local</button>
+              <button type="button" onclick="selectFilter(&#39;client&#39;, &#39;claude-desktop&#39;)" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">claude-desktop</button>
+            </div>
+          </div>
+
+          <div data-dropdown="time">
+            <button type="button" id="range-trigger" aria-haspopup="dialog" aria-controls="menu-time" aria-expanded="false" onclick="toggleDropdown('time')" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change aria-expanded:border-light-primary dark:aria-expanded:border-dark-primary disabled:opacity-50 disabled:cursor-not-allowed">
+              <span aria-hidden="true" class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">schedule</span>
+              <span id="range-label">All time</span>
+              <span aria-hidden="true" class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">expand_more</span>
+            </button>
+            <div id="menu-time" hidden role="dialog" aria-label="Time range" class="z-30 rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant shadow-lg">
+              <form id="range-form" class="min-w-0 flex flex-col gap-md p-lg" novalidate>
+                <h2 class="font-title text-title-sm flex justify-between items-center">Absolute time range</h2>
+                <div class="relative flex flex-col gap-xs">
+                  <label for="range-from" class="font-label text-label-md">From</label>
+                  <div class="flex relative">
+                    <input id="range-from" type="text" required autocomplete="off" spellcheck="false" placeholder="YYYY-MM-DD HH:mm:ss" aria-describedby="range-note range-error" class="w-full min-w-0 h-8 px-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-mono text-mono-md pr-9">
+                    <button type="button" data-calendar="from" aria-label="Choose from date and time" class="absolute right-0 h-8 w-8 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary">
+                      <span class="material-symbols-outlined" aria-hidden="true" style="font-size: 16px;">calendar_month</span>
+                    </button>
+                  </div>
+                  <input id="calendar-from" type="datetime-local" step="1" aria-label="From date and time" tabindex="-1" class="picker-anchor w-full min-w-0 h-8 px-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-mono text-mono-sm">
+                </div>
+                <div class="relative flex flex-col gap-xs">
+                  <label for="range-to" class="font-label text-label-md">To</label>
+                  <div class="flex relative">
+                    <input id="range-to" type="text" required autocomplete="off" spellcheck="false" placeholder="YYYY-MM-DD HH:mm:ss" aria-describedby="range-note range-error" class="w-full min-w-0 h-8 px-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-mono text-mono-md pr-9">
+                    <button type="button" data-calendar="to" aria-label="Choose to date and time" class="absolute right-0 h-8 w-8 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-primary dark:hover:text-dark-primary">
+                      <span class="material-symbols-outlined" aria-hidden="true" style="font-size: 16px;">calendar_month</span>
+                    </button>
+                  </div>
+                  <input id="calendar-to" type="datetime-local" step="1" aria-label="To date and time" tabindex="-1" class="picker-anchor w-full min-w-0 h-8 px-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-mono text-mono-sm">
+                </div>
+                <div id="range-error" hidden role="alert" class="font-body text-body-sm text-light-error dark:text-dark-error"></div>
+                <button type="submit" class="h-8 rounded-sm font-label text-label-md bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90">Apply time range</button>
+                <p id="range-note" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"><span class="font-mono">now</span> = latest event in this report<br><span id="range-latest" class="font-mono text-mono-sm"></span><br>Example: <span class="font-mono">now-1h</span> to <span class="font-mono">now</span></p>
+                <div id="zone-picker" class="relative flex flex-col gap-xs pt-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+                  <label for="zone-trigger" class="font-label text-label-md">Time zone</label>
+                  <button type="button" id="zone-trigger" aria-expanded="false" aria-controls="zone-panel" class="flex items-center justify-between gap-xs px-sm h-8 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md">
+                    <span id="zone-label" class="truncate"></span>
+                    <span class="material-symbols-outlined" aria-hidden="true" style="font-size: 16px;">arrow_drop_down</span>
+                  </button>
+                  <span id="zone-hint" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"></span>
+                  <div hidden id="zone-panel" class="absolute bottom-full left-0 right-0 z-10 p-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container-high shadow-lg">
+                    <input type="search" id="zone-search" aria-label="Search time zones" placeholder="Search time zones..." autocomplete="off" class="w-full h-8 px-sm mb-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-body text-body-sm">
+                    <div id="zone-options" role="group" aria-label="Time zones" class="font-body text-body-sm"></div>
+                    <p id="zone-no-match" hidden class="p-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">No matching time zones</p>
+                  </div>
+                </div>
+              </form>
+              <div class="min-w-0 p-md border-t min-[541px]:border-t-0 min-[541px]:border-l border-light-outline-variant dark:border-dark-outline-variant">
+                <input type="search" id="range-search" aria-label="Search quick ranges" placeholder="Search quick ranges" class="w-full min-w-0 h-8 px-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:border-light-primary dark:focus:border-dark-primary focus:ring-0 font-body text-body-sm mb-sm">
+                <div id="range-options" role="group" aria-label="Quick ranges" class="font-label text-label-md"></div>
+                <p id="range-no-match" hidden class="p-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">No matching ranges</p>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" id="clear-filters-btn" onclick="clearFilters()" aria-label="Clear filters" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">filter_alt_off</span>
+            <span>Clear</span>
+          </button>
+        </div>
+
+        {{if .TruncatedDetails}}
+        <p class="w-full font-body text-body-sm" role="note">Partial details: {{len .EmbeddedEvents}} of {{.TotalEvents}} events embedded. The table and filtered statistics use only these events. Unfiltered statistics cover the full log.</p>
+        {{end}}
+        <div id="range-empty" hidden class="w-full font-body text-body-sm" role="status">
+          No embedded events match these filters.
+          <button type="button" class="underline text-light-primary dark:text-dark-primary" onclick="setDateRange('All')">Show all times</button>
+        </div>
+      </section>
+
+      <!-- Main Split: Fluid Event Table + Fixed 300px Right Sidebar -->
+      <main id="tab-panel-events" role="tabpanel" aria-labelledby="tab-btn-events" class="grid grow grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-lg">
+
+        <!-- Primary Artifact: Event Table -->
+        <!-- COMPONENT: table-interactive -->
+        <section aria-label="Audit log events" data-component-id="table-interactive" data-component-type="table" data-component-variant="interactive" class="flex flex-col min-w-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg overflow-hidden">
+          <div id="events-scroll" class="grow overflow-auto">
+            <table class="w-full border-collapse text-left">
+              <thead class="sticky top-0 z-10 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+                <tr>
+                  <th scope="col" aria-sort="descending" class="px-sm py-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
+                    <button type="button" onclick="sortBy(&#39;timestamp&#39;)" class="inline-flex items-center gap-xs hover:text-light-primary dark:hover:text-dark-primary">
+                      <span data-design-text-token="label-sm" id="time-heading">Time</span>
+                      <span id="sort-timestamp" class="material-symbols-outlined text-light-primary dark:text-dark-primary" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <button type="button" onclick="sortBy(&#39;run_id&#39;)" class="inline-flex items-center gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Run</span>
+                      <span id="sort-run_id" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <button type="button" onclick="sortBy(&#39;client&#39;)" class="inline-flex items-center gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Client</span>
+                      <span id="sort-client" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <button type="button" onclick="sortBy(&#39;source&#39;)" class="inline-flex items-center gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Source</span>
+                      <span id="sort-source" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <button type="button" onclick="sortBy(&#39;tool&#39;)" class="inline-flex items-center gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Tool</span>
+                      <span id="sort-tool" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <button type="button" onclick="sortBy(&#39;operation&#39;)" class="inline-flex items-center gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Operation</span>
+                      <span id="sort-operation" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
+                    <button type="button" onclick="sortBy(&#39;rows&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Rows</span>
+                      <span id="sort-rows" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
+                    <button type="button" onclick="sortBy(&#39;duration_ms&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Duration</span>
+                      <span id="sort-duration_ms" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <button type="button" onclick="sortBy(&#39;ok&#39;)" class="inline-flex items-center gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Status</span>
+                      <span id="sort-ok" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <button type="button" onclick="sortBy(&#39;error&#39;)" class="inline-flex items-center gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Error</span>
+                      <span id="sort-error" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody id="audit-table-body" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                <!-- Populated on load and kept in sync with filters/sorting -->
+                <tr class="bg-light-surface-container dark:bg-dark-surface-container hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+                  <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">2026-12-20 22:34:12</span></td>
+                  <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">a1b2c3d4-...</span></td>
+                  <td class="px-sm py-sm whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">demo</span></td>
+                  <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-md">mysql-dev</span></td>
+                  <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">query</span></td>
+                  <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">SELECT</span></td>
+                  <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">1</span></td>
+                  <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">2 ms</span></td>
+                  <td class="px-sm py-sm whitespace-nowrap">
+                    <span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container">
+                      <span class="material-symbols-outlined" style="font-size: 13px;">check_circle</span>
+                      <span class="font-label text-label-sm" data-design-text-token="label-sm">OK</span>
+                    </span>
+                  </td>
+                  <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-md">-</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <footer class="shrink-0 px-md py-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-sm">
+            <div class="flex items-center gap-md">
+              <span id="table-count-label" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">Showing 1–20 of 1,428</span>
+              <div role="group" aria-label="Rows per page" class="inline-flex items-center p-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant gap-xs">
+                <button type="button" data-page-size="20" onclick="setPageSize(20)" class="page-size-btn px-sm py-xs rounded-sm font-mono text-mono-sm bg-light-surface-container-high dark:bg-dark-surface-container-highest text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change" data-design-text-token="mono-sm">20</button>
+                <button type="button" data-page-size="50" onclick="setPageSize(50)" class="page-size-btn px-sm py-xs rounded-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" data-design-text-token="mono-sm">50</button>
+                <button type="button" data-page-size="100" onclick="setPageSize(100)" class="page-size-btn px-sm py-xs rounded-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" data-design-text-token="mono-sm">100</button>
+              </div>
+            </div>
+
+            <nav aria-label="Table pagination" class="flex items-center gap-xs">
+              <button type="button" id="page-prev-btn" aria-label="Previous page" class="inline-flex items-center justify-center h-7 px-sm rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40 transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined" style="font-size: 15px;">chevron_left</span>
+              </button>
+              <span id="page-numbers" class="flex items-center gap-xs"></span>
+              <button type="button" id="page-next-btn" aria-label="Next page" class="inline-flex items-center justify-center h-7 px-sm rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40 transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined" style="font-size: 15px;">chevron_right</span>
+              </button>
+            </nav>
+          </footer>
+        </section>
+
+        <!-- Right Sidebar: Fixed 300px, Three Small Grouped Cards -->
+        <aside aria-label="Breakdown summaries" class="w-full lg:w-[300px] flex flex-col gap-md">
+
+          <!-- By Tool -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">By Tool</h2>
+              <span id="sidebar-tool-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">5 tools</span>
+            </header>
+            <div id="sidebar-tool" class="flex flex-col gap-sm">
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">query</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">642</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-1 w-11/12"></div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">list_tables</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">384</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-2 w-7/12"></div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">describe_table</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">248</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-3 w-4/12"></div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">execute</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">112</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-4 w-2/12"></div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">delete</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">42</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-4 w-1/12"></div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- By Error -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">By Error</h2>
+              <span id="sidebar-error-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">4 types</span>
+            </header>
+            <div id="sidebar-error" class="flex flex-col gap-sm">
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">read_only_violation</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">19</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-1 w-9/12"></div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">tool_disabled</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">12</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-2 w-6/12"></div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">query_timeout</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">7</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-3 w-3/12"></div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">syntax_error</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">4</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-4 w-2/12"></div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- By Run -->
+          <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">By Run</h2>
+              <span id="sidebar-run-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">3 runs</span>
+            </header>
+            <div id="sidebar-run" class="flex flex-col gap-sm">
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">a1b2c3d4-...</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">684</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-1 w-10/12"></div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">b8e41c09-...</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">492</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-2 w-7/12"></div>
+                </div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">c4d90e22-...</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">252</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full bg-bar-3 w-4/12"></div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+        </aside>
+      </main>
+
+      <!-- Statistics Tab Panel -->
+      <section id="tab-panel-statistics" role="tabpanel" aria-labelledby="tab-btn-statistics" hidden class="flex flex-col gap-lg">
+
+        <!-- Statistics KPI Row -->
+        <section aria-label="Statistics key metrics" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-md items-stretch">
+          <!-- Total calls -->
+          <article class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+            <header class="flex items-center justify-between gap-sm">
+              <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Total calls</span>
+              <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">monitoring</span>
+            </header>
+            <div class="flex items-baseline gap-sm">
+              <span id="stat-kpi-total" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="kpi-value">1,428</span>
+            </div>
+          </article>
+
+          <!-- Success rate -->
+          <article class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+            <header class="flex items-center justify-between gap-sm">
+              <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Success rate</span>
+              <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">check_circle</span>
+            </header>
+            <div class="flex items-baseline gap-xs">
+              <span id="stat-kpi-success" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="kpi-value">97.1%</span>
+            </div>
+          </article>
+
+          <!-- Average duration -->
+          <article class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+            <header class="flex items-center justify-between gap-sm">
+              <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Average duration</span>
+              <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">schedule</span>
+            </header>
+            <div class="flex items-baseline gap-xs">
+              <span id="stat-kpi-avg" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="kpi-value">14.2</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">ms</span>
+            </div>
+          </article>
+
+          <!-- P95 duration -->
+          <article class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+            <header class="flex items-center justify-between gap-sm">
+              <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">P95 duration</span>
+              <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">speed</span>
+            </header>
+            <div class="flex items-baseline gap-xs">
+              <span id="stat-kpi-p95" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="kpi-value">68.0</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">ms</span>
+            </div>
+          </article>
+
+          <!-- Errors -->
+          <article class="h-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col justify-between gap-sm">
+            <header class="flex items-center justify-between gap-sm">
+              <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Errors</span>
+              <span class="material-symbols-outlined text-light-on-surface/80 dark:text-dark-on-surface/80" style="font-size: 18px; font-variation-settings: &#39;wght&#39; 350;">error</span>
+            </header>
+            <div class="flex items-baseline gap-sm">
+              <span id="stat-kpi-errors" class="font-kpi text-kpi-value text-light-error dark:text-dark-error tabular-nums" data-design-text-token="kpi-value">42</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- Statistics Main Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-lg items-stretch">
+
+          <!-- 1. Calls over time -->
+          <article class="lg:col-span-8 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <div class="flex items-center gap-sm">
+                <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Calls over time</h2>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm" id="chart-zone"></span>
+              </div>
+              <button type="button" id="toggle-time-table" onclick="toggleChartTable(&#39;time&#39;)" aria-pressed="false" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" data-design-text-token="label-sm">
+                <span class="material-symbols-outlined" style="font-size: 13px;">table_rows</span>
+                <span>Table view</span>
+              </button>
+            </header>
+            <div id="chart-time-view" class="w-full"></div>
+            <div id="table-time-view" hidden class="max-h-[220px] overflow-y-auto border border-light-outline-variant dark:border-dark-outline-variant rounded-sm"></div>
+          </article>
+
+          <!-- 3. Duration distribution -->
+          <article class="lg:col-span-4 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Duration distribution</h2>
+              <button type="button" id="toggle-duration-table" onclick="toggleChartTable(&#39;duration&#39;)" aria-pressed="false" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" data-design-text-token="label-sm">
+                <span class="material-symbols-outlined" style="font-size: 13px;">table_rows</span>
+                <span>Table view</span>
+              </button>
+            </header>
+            <div id="chart-duration-view" class="flex-1 flex flex-col justify-end"></div>
+            <div id="table-duration-view" hidden class="max-h-[220px] overflow-y-auto border border-light-outline-variant dark:border-dark-outline-variant rounded-sm"></div>
+          </article>
+
+          <!-- 2. Calls by tool -->
+          <article class="lg:col-span-4 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Calls by tool</h2>
+              <button type="button" id="toggle-tool-table" onclick="toggleChartTable(&#39;tool&#39;)" aria-pressed="false" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" data-design-text-token="label-sm">
+                <span class="material-symbols-outlined" style="font-size: 13px;">table_rows</span>
+                <span>Table view</span>
+              </button>
+            </header>
+            <div id="chart-tool-view" class="flex flex-col gap-sm"></div>
+            <div id="table-tool-view" hidden class="max-h-[220px] overflow-y-auto border border-light-outline-variant dark:border-dark-outline-variant rounded-sm"></div>
+          </article>
+
+          <!-- 4. Success rate by tool -->
+          <article class="lg:col-span-4 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Success rate by tool</h2>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">OK %</span>
+            </header>
+            <div id="stat-success-by-tool" class="overflow-x-auto"></div>
+          </article>
+
+          <!-- 5. Errors by code -->
+          <article class="lg:col-span-4 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-md">
+            <header class="flex items-center justify-between pb-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Errors by code</h2>
+              <span id="stat-error-codes-count" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">4 codes</span>
+            </header>
+            <div id="stat-errors-by-code" class="overflow-x-auto"></div>
+          </article>
+
+        </div>
+
+        <!-- Bottom: Full Tool Summary Table -->
+        <section aria-label="Tool summary" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg overflow-hidden">
+          <header class="px-md py-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+            <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Tool summary</h2>
+            <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Click a tool row to inspect its events</span>
+          </header>
+          <div class="overflow-x-auto">
+            <table class="w-full border-collapse text-left">
+              <thead class="bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+                <tr>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <button type="button" onclick="sortToolSummary(&#39;tool&#39;)" class="inline-flex items-center gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Tool</span>
+                      <span id="tool-sort-tool" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap text-right">
+                    <button type="button" onclick="sortToolSummary(&#39;calls&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-primary dark:hover:text-dark-primary">
+                      <span data-design-text-token="label-sm">Calls</span>
+                      <span id="tool-sort-calls" class="material-symbols-outlined text-light-primary dark:text-dark-primary" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
+                    <button type="button" onclick="sortToolSummary(&#39;okPct&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">OK%</span>
+                      <span id="tool-sort-okPct" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
+                    <button type="button" onclick="sortToolSummary(&#39;avgMs&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Avg ms</span>
+                      <span id="tool-sort-avgMs" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
+                    <button type="button" onclick="sortToolSummary(&#39;p95Ms&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">P95 ms</span>
+                      <span id="tool-sort-p95Ms" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
+                    <button type="button" onclick="sortToolSummary(&#39;rows&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Rows</span>
+                      <span id="tool-sort-rows" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
+                    <button type="button" onclick="sortToolSummary(&#39;errors&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
+                      <span data-design-text-token="label-sm">Errors</span>
+                      <span id="tool-sort-errors" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody id="tool-summary-body" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant"></tbody>
+            </table>
+          </div>
+        </section>
+
+      </section>
+    </div>
+  </div>
+
+  <!-- Floating Chart Tooltip -->
+  <div id="stat-tooltip" hidden class="fixed z-50 pointer-events-none px-sm py-xs rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant shadow-lg flex flex-col gap-0.5">
+    <span id="stat-tooltip-title" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm"></span>
+    <span id="stat-tooltip-value" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm"></span>
+  </div>
+
+  <!-- Event Detail Inspect Drawer (400px right-side overlay with scrim) -->
+  <div id="inspect-drawer-root" hidden class="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="drawer-timestamp">
+    <!-- Scrim -->
+    <div id="inspect-drawer-scrim" onclick="closeDrawer()" class="fixed inset-0 bg-light-on-background/25 dark:bg-dark-surface-dim/70 transition-opacity duration-popover-enter ease-popover-enter"></div>
+
+    <!-- 400px Right-Side Drawer -->
+    <aside class="relative z-10 w-[700px] max-w-full min-h-[1024px] bg-light-surface-container dark:bg-dark-surface-container border-l border-light-outline-variant dark:border-dark-outline-variant shadow-xl flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <!-- Drawer Header: timestamp, status icon+text, close button -->
+      <header class="px-lg py-md border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-sm bg-light-surface-container-low dark:bg-dark-surface-container-low">
+        <div class="flex items-center gap-sm min-w-0">
+          <span id="drawer-timestamp" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">2026-12-20 22:34:12</span>
+          <span id="drawer-status-badge" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container">
+            <span class="material-symbols-outlined" style="font-size: 13px;">check_circle</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">OK</span>
+          </span>
+        </div>
+        <button type="button" id="drawer-close-btn" onclick="closeDrawer()" aria-label="Close inspect drawer" class="inline-flex items-center justify-center w-7 h-7 rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined" style="font-size: 18px;">close</span>
+        </button>
+      </header>
+
+      <p id="copy-error" role="alert" class="px-lg font-body text-body-sm text-light-error dark:text-dark-error"></p>
+
+      <!-- Drawer Body -->
+      <div class="flex-1 overflow-y-auto p-lg flex flex-col gap-lg">
+        <!-- Identity -->
+        <section class="flex flex-col gap-sm">
+          <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface pb-xs border-b border-light-outline-variant dark:border-dark-outline-variant" data-design-text-token="title-sm">Identity</h2>
+          <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-y-sm gap-x-sm items-center">
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">run_id</dt>
+            <dd class="flex items-center justify-between gap-xs min-w-0">
+              <span id="drawer-run-id" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">a1b2c3d4-7f3e-4c1b-9a8d-0e1f2a3b4c5d</span>
+              <button type="button" id="copy-run-btn" onclick="copyText(&#39;drawer-run-id&#39;, &#39;copy-run-btn&#39;)" aria-label="Copy run_id" class="inline-flex items-center gap-xs px-xs py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface shrink-0 transition-colors duration-state-change ease-state-change">
+                <span class="material-symbols-outlined" style="font-size: 13px;">content_copy</span>
+              </button>
+            </dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">seq</dt>
+            <dd><span id="drawer-seq" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">1428</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">schema version</dt>
+            <dd><span id="drawer-schema" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">1.0.0</span></dd>
+          </dl>
+        </section>
+
+        <!-- Call -->
+        <section class="flex flex-col gap-sm">
+          <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface pb-xs border-b border-light-outline-variant dark:border-dark-outline-variant" data-design-text-token="title-sm">Call</h2>
+          <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-y-sm gap-x-sm items-center">
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">client</dt>
+            <dd><span id="drawer-client" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">demo</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">source</dt>
+            <dd><span id="drawer-source" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">mysql-dev</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">tool</dt>
+            <dd><span id="drawer-tool" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">query</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">operation</dt>
+            <dd><span id="drawer-operation" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">SELECT</span></dd>
+          </dl>
+        </section>
+
+        <!-- Result -->
+        <section class="flex flex-col gap-sm">
+          <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface pb-xs border-b border-light-outline-variant dark:border-dark-outline-variant" data-design-text-token="title-sm">Result</h2>
+          <dl class="grid grid-cols-[110px_minmax(0,1fr)] gap-y-sm gap-x-sm items-center">
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">rows</dt>
+            <dd><span id="drawer-rows" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">1</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">duration_ms</dt>
+            <dd><span id="drawer-duration" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">2</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">truncated</dt>
+            <dd><span id="drawer-truncated" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">false</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">error</dt>
+            <dd><span id="drawer-error" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">-</span></dd>
+          </dl>
+        </section>
+
+        <!-- Raw JSON -->
+        <section class="flex flex-col gap-sm">
+          <div class="flex items-center justify-between pb-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">Raw JSON</h2>
+            <button type="button" id="copy-json-btn" onclick="copyText(&#39;drawer-raw-json&#39;, &#39;copy-json-btn&#39;)" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" data-design-text-token="label-sm">
+              <span class="material-symbols-outlined" style="font-size: 13px;">content_copy</span>
+              <span>Copy</span>
+            </button>
+          </div>
+          <pre id="drawer-raw-json" class="p-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface overflow-x-auto whitespace-pre-wrap break-all" data-design-text-token="mono-sm">{}</pre>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <script id="audit-data" type="application/json">{{.DataJSON}}</script>
+  <script>
+    const REPORT = JSON.parse(document.getElementById('audit-data').textContent);
+    const AUDIT_EVENTS = REPORT.EmbeddedEvents || [];
+
+    const state = {
+      activeTab: 'events',
+      tool: 'All',
+      status: 'All',
+      error: 'All',
+      run: 'All',
+      client: 'All',
+      range: 'All',
+      bounds: null,
+      rangeInputs: null,
+      sortKey: 'timestamp',
+      sortDir: 'desc',
+      toolSortKey: 'calls',
+      toolSortDir: 'desc',
+      tableViews: { time: false, duration: false, tool: false },
+      pageSize: 20,
+      currentPage: 1,
+      stats: null,
+      renderedRows: []
+    };
+
+    const BASELINE_STATS = {
+      total: REPORT.TotalEvents,
+      errors: REPORT.FailedEvents,
+      avgMs: Number(REPORT.AvgDurationMS).toFixed(1),
+      p95Ms: Number(REPORT.P95DurationMS).toFixed(1),
+      timeSeries: (REPORT.Summary.TimeBuckets || []).map(b => ({ start: Date.parse(b.start), count: b.count })),
+      durations: (REPORT.Summary.DurationBuckets || []).map(function (b) { return { label: b.label, count: b.count }; }),
+      tools: (REPORT.Summary.ToolStats || []).map(function (t) { return { tool: t.tool, calls: t.calls, ok: t.ok, avgMs: t.avgMs, p95Ms: t.p95Ms, rows: t.rows, errors: t.errors }; }),
+      runs: REPORT.Summary.RunCounts || [],
+      errorCodes: (REPORT.Summary.ErrorCounts || []).map(function (e) { return { code: e.label, count: e.count }; })
+    };
+
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+      });
+    }
+    function runLabelForCard(id) { return String(id || '').slice(0, 23) + '...'; }
+    const quickRanges = {
+      All: 'All time', '5m': 'Last 5 minutes', '15m': 'Last 15 minutes', '30m': 'Last 30 minutes',
+      '1h': 'Last 1 hour', '3h': 'Last 3 hours', '6h': 'Last 6 hours', '12h': 'Last 12 hours',
+      '24h': 'Last 24 hours', '7d': 'Last 7 days'
+    };
+    const reportBounds = REPORT.TotalEvents ? {
+      start: Date.parse(REPORT.EarliestEventAt), end: Date.parse(REPORT.LatestEventAt)
+    } : null;
+
+    function populateFilterOptions() {
+      var options = {
+        tool: (REPORT.Summary.ToolStats || []).map(function (t) { return t.tool; }),
+        error: (REPORT.Summary.ErrorCounts || []).map(function (e) { return e.label; }),
+        run: (REPORT.Summary.RunCounts || []).map(function (e) { return e.label; }),
+        client: (REPORT.Summary.ClientCounts || []).map(function (e) { return e.label; })
+      };
+      Object.keys(options).forEach(function (key) {
+        var menu = document.getElementById('menu-' + key);
+        if (!menu) return;
+        var html = '<button type="button" data-filter-key="' + key + '" data-filter-value="All" class="w-full text-left px-md py-xs font-body text-body-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">All</button>';
+        options[key].forEach(function (value) {
+          html += '<button type="button" data-filter-key="' + key + '" data-filter-value="' + esc(value) + '" class="w-full text-left px-md py-xs font-mono text-mono-sm hover:bg-light-primary-container hover:text-light-on-primary-container dark:hover:bg-dark-primary-container dark:hover:text-dark-on-primary-container">' + esc(value) + '</button>';
+        });
+        menu.innerHTML = html;
+      });
+    }
+
+    document.addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-filter-key]');
+      if (btn) selectFilter(btn.dataset.filterKey, btn.dataset.filterValue);
+    });
+
+    document.addEventListener('click', function (e) {
+      var target = e.target.closest('[data-tool]');
+      if (target) filterByToolFromStats(target.dataset.tool);
+    });
+
+    const statsPanel = document.getElementById('tab-panel-statistics');
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const eventsKpi = document.getElementById('events-kpi-row');
+      const eventsPanel = document.getElementById('tab-panel-events');
+      const eventsBtn = document.getElementById('tab-btn-events');
+      const statsBtn = document.getElementById('tab-btn-statistics');
+      const activeClasses = ['bg-light-surface-container', 'dark:bg-dark-surface-container-highest', 'text-light-on-surface', 'dark:text-dark-on-surface'];
+      const inactiveClasses = ['text-light-on-surface-variant', 'dark:text-dark-on-surface-variant'];
+
+      if (tab === 'events') {
+        eventsKpi.removeAttribute('hidden');
+        eventsPanel.removeAttribute('hidden');
+        statsPanel.setAttribute('hidden', '');
+        hideTooltip();
+        eventsBtn.setAttribute('aria-selected', 'true');
+        statsBtn.setAttribute('aria-selected', 'false');
+        eventsBtn.classList.add(...activeClasses);
+        eventsBtn.classList.remove(...inactiveClasses);
+        statsBtn.classList.remove(...activeClasses);
+        statsBtn.classList.add(...inactiveClasses);
+      } else {
+        eventsKpi.setAttribute('hidden', '');
+        eventsPanel.setAttribute('hidden', '');
+        statsPanel.removeAttribute('hidden');
+        eventsBtn.setAttribute('aria-selected', 'false');
+        statsBtn.setAttribute('aria-selected', 'true');
+        statsBtn.classList.add(...activeClasses);
+        statsBtn.classList.remove(...inactiveClasses);
+        eventsBtn.classList.remove(...activeClasses);
+        eventsBtn.classList.add(...inactiveClasses);
+        renderStatistics();
+      }
+    }
+
+    function filterByToolFromStats(tool) {
+      selectFilter('tool', tool);
+      switchTab('events');
+    }
+
+    function toggleChartTable(kind) {
+      state.tableViews[kind] = !state.tableViews[kind];
+      const showTable = state.tableViews[kind];
+      const chartEl = document.getElementById(`chart-${kind}-view`);
+      const tableEl = document.getElementById(`table-${kind}-view`);
+      const btn = document.getElementById(`toggle-${kind}-table`);
+
+      if (showTable) {
+        chartEl.setAttribute('hidden', '');
+        tableEl.removeAttribute('hidden');
+        btn.setAttribute('aria-pressed', 'true');
+        btn.innerHTML = `<span class="material-symbols-outlined" style="font-size: 13px;">bar_chart</span><span>Chart view</span>`;
+      } else {
+        tableEl.setAttribute('hidden', '');
+        chartEl.removeAttribute('hidden');
+        btn.setAttribute('aria-pressed', 'false');
+        btn.innerHTML = `<span class="material-symbols-outlined" style="font-size: 13px;">table_rows</span><span>Table view</span>`;
+      }
+    }
+
+    // Charts are rebuilt on filter changes. Keep labels in data, never in event code.
+    statsPanel.addEventListener('mouseover', showTooltip);
+    statsPanel.addEventListener('mousemove', showTooltip);
+    statsPanel.addEventListener('mouseout', e => {
+      const item = e.target.closest('[data-tooltip-title]');
+      if (item && !item.contains(e.relatedTarget)) hideTooltip();
+    });
+
+    function showTooltip(e) {
+      const item = e.target.closest('[data-tooltip-title]');
+      if (!item) return;
+      const tip = document.getElementById('stat-tooltip');
+      document.getElementById('stat-tooltip-title').textContent = item.dataset.tooltipTitle;
+      document.getElementById('stat-tooltip-value').textContent = item.dataset.tooltipValue;
+      tip.removeAttribute('hidden');
+      const x = Math.min(e.clientX + 12, window.innerWidth - 180);
+      const y = Math.max(e.clientY - 44, 8);
+      tip.style.left = x + 'px';
+      tip.style.top = y + 'px';
+    }
+
+    function hideTooltip() {
+      document.getElementById('stat-tooltip').setAttribute('hidden', '');
+    }
+
+    function setTheme(mode) {
+      const root = document.documentElement;
+      const darkBtn = document.getElementById('theme-dark-btn');
+      const lightBtn = document.getElementById('theme-light-btn');
+      const activeClasses = ['bg-light-surface-container', 'dark:bg-dark-surface-container-highest', 'text-light-on-surface', 'dark:text-dark-on-surface'];
+      const inactiveClasses = ['text-light-on-surface-variant', 'dark:text-dark-on-surface-variant'];
+
+      if (mode === 'dark') {
+        root.classList.add('dark');
+        darkBtn.setAttribute('aria-pressed', 'true');
+        lightBtn.setAttribute('aria-pressed', 'false');
+        darkBtn.classList.add(...activeClasses);
+        darkBtn.classList.remove(...inactiveClasses);
+        lightBtn.classList.remove(...activeClasses);
+        lightBtn.classList.add(...inactiveClasses);
+      } else {
+        root.classList.remove('dark');
+        darkBtn.setAttribute('aria-pressed', 'false');
+        lightBtn.setAttribute('aria-pressed', 'true');
+        lightBtn.classList.add(...activeClasses);
+        lightBtn.classList.remove(...inactiveClasses);
+        darkBtn.classList.remove(...activeClasses);
+        darkBtn.classList.add(...inactiveClasses);
+      }
+    }
+
+    const filterRow = document.getElementById('filter-row');
+    let openMenu = null;
+
+    function closeDropdown(restoreFocus = false) {
+      if (!openMenu) return;
+      if (openMenu.id === 'menu-time') toggleZonePanel(false);
+      const trigger = openMenu.previousElementSibling;
+      openMenu.hidden = true;
+      openMenu = null;
+      trigger.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) trigger.focus({ preventScroll: true });
+    }
+
+    // Fixed menus escape the single-line filter strip's horizontal scroll area.
+    function positionDropdown() {
+      if (!openMenu) return;
+      const anchor = openMenu.previousElementSibling.getBoundingClientRect();
+      const strip = filterRow.getBoundingClientRect();
+      if (anchor.bottom < 0 || anchor.top > window.innerHeight || anchor.right < strip.left || anchor.left > strip.right) {
+        closeDropdown();
+        return;
+      }
+      const gap = 4, inset = 8;
+      const above = anchor.top - gap - inset;
+      const below = window.innerHeight - anchor.bottom - gap - inset;
+      const flip = below < openMenu.scrollHeight + 2 && above > below;
+      const left = openMenu.id === 'menu-time' ? anchor.right - openMenu.offsetWidth : anchor.left;
+      openMenu.style.left = Math.max(inset, Math.min(left, window.innerWidth - openMenu.offsetWidth - inset)) + 'px';
+      openMenu.style.maxHeight = Math.max(0, flip ? above : below) + 'px';
+      openMenu.style.top = (flip ? anchor.top - gap - openMenu.offsetHeight : anchor.bottom + gap) + 'px';
+    }
+
+    function toggleDropdown(name) {
+      const menu = document.getElementById('menu-' + name);
+      const wasOpen = menu === openMenu;
+      closeDropdown();
+      if (wasOpen) return;
+      if (name === 'time') prepareRangeMenu();
+      openMenu = menu;
+      menu.hidden = false;
+      menu.scrollTop = 0;
+      menu.previousElementSibling.setAttribute('aria-expanded', 'true');
+      positionDropdown();
+      if (name === 'time') rangeSearch.focus({ preventScroll: true });
+    }
+
+    window.addEventListener('resize', positionDropdown);
+    window.addEventListener('scroll', positionDropdown);
+    filterRow.addEventListener('scroll', positionDropdown);
+    document.addEventListener('click', event => {
+      if (!zonePanel.hidden && !event.target.closest('#zone-picker')) toggleZonePanel(false);
+      // Changing appearance must not discard a partially edited range.
+      if (!event.target.closest('[data-dropdown], #theme-light-btn, #theme-dark-btn')) closeDropdown();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      if (!zonePanel.hidden) {
+        event.preventDefault();
+        toggleZonePanel(false);
+        zoneTrigger.focus();
+      } else if (openMenu) {
+        event.preventDefault();
+        closeDropdown(true);
+      } else closeDrawer();
+    });
+
+    function selectFilter(key, value) {
+      state[key] = value;
+      document.getElementById('label-' + key).textContent = value;
+      closeDropdown();
+      state.currentPage = 1;
+      applyFilters();
+    }
+
+    const rangeTrigger = document.getElementById('range-trigger');
+    const rangeSearch = document.getElementById('range-search');
+    const rangeOptions = document.getElementById('range-options');
+    const rangeForm = document.getElementById('range-form');
+    const rangeFrom = document.getElementById('range-from');
+    const rangeTo = document.getElementById('range-to');
+    const rangeError = document.getElementById('range-error');
+    rangeTrigger.disabled = !reportBounds;
+
+    // Keep instants in epoch milliseconds. Only the UI deals in wall-clock time.
+    const zoneKey = 'dblens.auditViewer.timeZone';
+    const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const zoneReference = reportBounds ? reportBounds.end : Date.parse(REPORT.GeneratedAt);
+    const zoneTrigger = document.getElementById('zone-trigger');
+    const zonePanel = document.getElementById('zone-panel');
+    const zoneSearch = document.getElementById('zone-search');
+    const zoneOptions = document.getElementById('zone-options');
+    let zoneChoice = 'browser';
+    try {
+      const saved = localStorage.getItem(zoneKey);
+      if (saved) zoneChoice = new Intl.DateTimeFormat('en', { timeZone: saved }).resolvedOptions().timeZone;
+    } catch { /* Local files may block storage, or a stored zone may be unavailable. */ }
+    let zone = zoneChoice === 'browser' ? browserZone : zoneChoice;
+    let clock = makeClock(zone);
+
+    function makeClock(timeZone) {
+      return new Intl.DateTimeFormat('en-US', {
+        timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+    }
+
+    function formatTime(ms, precise = false, formatter = clock) {
+      const parts = {};
+      for (const { type, value } of formatter.formatToParts(ms)) parts[type] = value;
+      const fraction = precise ? '.' + String(new Date(ms).getUTCMilliseconds()).padStart(3, '0') : '';
+      return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}${fraction}`;
+    }
+
+    function offsetAt(ms, formatter = clock) {
+      const wall = formatTime(ms, true, formatter).replace(' ', 'T');
+      return Date.parse(wall + 'Z') - ms;
+    }
+
+    function offsetLabel(ms, formatter = clock) {
+      const minutes = Math.round(offsetAt(ms, formatter) / 60000);
+      const hh = String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0');
+      const mm = String(Math.abs(minutes) % 60).padStart(2, '0');
+      return `UTC${minutes < 0 ? '-' : '+'}${hh}:${mm}`;
+    }
+
+    function timestampHint(raw) {
+      const ms = Date.parse(raw);
+      return `${formatTime(ms, true)}\n${zone} (${offsetLabel(ms)})\n\nOriginal: ${raw}`;
+    }
+
+    function updateZoneLabels() {
+      const offset = offsetLabel(zoneReference);
+      // A single offset in the column header would mislabel seasonal zones.
+      const year = new Date(zoneReference).getUTCFullYear();
+      const samples = [Date.UTC(year, 0, 1), Date.UTC(year, 6, 1), reportBounds?.start ?? zoneReference];
+      const label = zone === 'UTC' || samples.some(ms => offsetLabel(ms) !== offset) ? zone : offset;
+      const heading = document.getElementById('time-heading');
+      heading.textContent = `Time (${label})`;
+      heading.title = zone;
+      document.getElementById('chart-zone').textContent = zone;
+      document.getElementById('zone-label').textContent = zoneChoice === 'browser' ? `Browser time (${offset})` : zone;
+      document.getElementById('zone-hint').textContent = zoneChoice === 'browser' ? zone : offset;
+      document.getElementById('generated-at').textContent = `${formatTime(Date.parse(REPORT.GeneratedAt))} ${zone}`;
+      if (reportBounds) document.getElementById('range-latest').textContent = `${formatTime(reportBounds.end)} ${zone}`;
+      for (const key of ['from', 'to']) {
+        document.getElementById('calendar-' + key).setAttribute('aria-label', `${key} date and time (${zone})`);
+      }
+    }
+
+    function buildZoneOptions() {
+      const names = Intl.supportedValuesOf?.('timeZone') || [
+        'Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Singapore', 'Asia/Tokyo', 'Asia/Kolkata',
+        'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Paris', 'Australia/Sydney'
+      ];
+      for (const value of new Set(['browser', 'UTC', ...names, browserZone, zone])) {
+        const name = value === 'browser' ? browserZone : value;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.dataset.zone = value;
+        button.className = 'flex items-center justify-between gap-xs w-full px-sm py-xs rounded-sm text-left hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-highest aria-pressed:bg-light-secondary-container aria-pressed:text-light-on-secondary-container dark:aria-pressed:bg-dark-secondary-container dark:aria-pressed:text-dark-on-secondary-container';
+        const text = document.createElement('span');
+        text.className = 'break-all';
+        text.textContent = value === 'browser' ? 'Browser time' : name;
+        const offset = document.createElement('span');
+        offset.className = 'font-mono text-mono-sm whitespace-nowrap';
+        offset.textContent = offsetLabel(zoneReference, makeClock(name));
+        button.title = name;
+        button.append(text, offset);
+        button.addEventListener('click', () => selectZone(value));
+        zoneOptions.appendChild(button);
+      }
+    }
+
+    function filterZones() {
+      const query = zoneSearch.value.trim().toLowerCase().replaceAll(' ', '_');
+      let matches = 0;
+      for (const button of zoneOptions.children) {
+        const name = button.firstElementChild.textContent.toLowerCase().replaceAll(' ', '_');
+        const offset = button.lastElementChild.textContent.toLowerCase();
+        button.hidden = !name.includes(query) && !(/[0-9+-]/.test(query) && offset.includes(query));
+        if (!button.hidden) matches++;
+      }
+      document.getElementById('zone-no-match').hidden = matches !== 0;
+      zoneOptions.scrollTop = 0;
+    }
+
+    function toggleZonePanel(show) {
+      zonePanel.hidden = !show;
+      zoneTrigger.setAttribute('aria-expanded', String(show));
+      if (!show) return;
+      if (!zoneOptions.childElementCount) buildZoneOptions();
+      for (const button of zoneOptions.children) button.setAttribute('aria-pressed', String(button.dataset.zone === zoneChoice));
+      zoneSearch.value = '';
+      filterZones();
+      zoneSearch.focus();
+    }
+    zoneTrigger.addEventListener('click', () => toggleZonePanel(zonePanel.hidden));
+    zoneSearch.addEventListener('input', filterZones);
+    zoneSearch.addEventListener('keydown', event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        zoneOptions.querySelector('button:not([hidden])')?.click();
+      }
+    });
+
+    function selectZone(choice) {
+      toggleZonePanel(false);
+      zoneTrigger.focus({ preventScroll: true });
+      if (choice === zoneChoice) return;
+      // Convert any valid edits while the old clock is still active. Never
+      // derive the applied bounds from their (possibly rounded) display text.
+      const drafts = [rangeFrom, rangeTo].map((field, i) => {
+        const text = field.value.trim();
+        return { field, text, ms: readRangeField(text, i === 1) };
+      });
+      zoneChoice = choice;
+      zone = choice === 'browser' ? browserZone : choice;
+      clock = makeClock(zone);
+      try {
+        if (choice === 'browser') localStorage.removeItem(zoneKey);
+        else localStorage.setItem(zoneKey, choice);
+      } catch { /* Keep the selection for this page when storage is blocked. */ }
+      updateZoneLabels();
+      updateRangeLabels();
+      for (const { field, text, ms } of drafts) {
+        field.value = localRangeInput(text, ms);
+      }
+      rangeForm.querySelectorAll('[type="datetime-local"]').forEach(input => input.classList.add('picker-anchor'));
+      rangeError.hidden = true;
+      renderTable(state.renderedRows);
+      if (state.activeTab === 'statistics') renderStatistics();
+      positionDropdown();
+    }
+
+    function localRangeInput(text, ms) {
+      if (text.startsWith('now') || !Number.isFinite(ms)) return text;
+      return formatTime(ms, text.includes('.'));
+    }
+
+    function parseRangeTime(text, upper = false) {
+      if (text === 'now') return reportBounds.end;
+      const relative = /^now-(\d+)([smhdw])$/.exec(text);
+      if (relative) {
+        const seconds = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 };
+        const ms = reportBounds.end - Number(relative[1]) * seconds[relative[2]] * 1000;
+        return ms >= Date.parse('0001-01-01T00:00:00Z') ? ms : NaN;
+      }
+      // Validate the wall-clock fields before applying a zone. An explicit Z
+      // always denotes UTC, including when pasting an original event timestamp.
+      const absolute = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?Z?$/.exec(text);
+      if (!absolute) return NaN;
+      const fraction = absolute[3] ? absolute[3].padEnd(3, '0') : upper ? '999' : '000';
+      const iso = `${absolute[1]}T${absolute[2]}.${fraction}Z`;
+      const ms = Date.parse(iso);
+      if (!Number.isFinite(ms) || new Date(ms).toISOString() !== iso) return NaN;
+      if (text.endsWith('Z') || zone === 'UTC') return ms;
+      // Try both sides of a possible offset transition. A skipped wall time
+      // has no match, and a repeated one needs an explicit UTC timestamp.
+      const offsets = new Set([offsetAt(ms - 86400000), offsetAt(ms + 86400000)]);
+      const matches = [...offsets].map(offset => ms - offset).filter(t => t + offsetAt(t) === ms);
+      return matches.length === 1 ? matches[0] : NaN;
+    }
+
+    function readRangeField(text, upper) {
+      // An unchanged field can hide milliseconds or denote one side of a DST fold.
+      if (text === state.rangeInputs[upper ? 'to' : 'from']) return upper ? state.bounds.end : state.bounds.start;
+      return parseRangeTime(text, upper);
+    }
+
+    for (const [key, label] of Object.entries(quickRanges)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.range = key;
+      button.textContent = label;
+      button.className = 'hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-highest aria-pressed:bg-light-secondary-container aria-pressed:text-light-on-secondary-container dark:aria-pressed:bg-dark-secondary-container dark:aria-pressed:text-dark-on-secondary-container';
+      button.addEventListener('click', () => setDateRange(key));
+      rangeOptions.appendChild(button);
+    }
+
+    function filterQuickRanges() {
+      const query = rangeSearch.value.trim().toLowerCase();
+      let matches = 0;
+      for (const button of rangeOptions.children) {
+        button.hidden = !`${button.textContent} ${button.dataset.range}`.toLowerCase().includes(query);
+        if (!button.hidden) matches++;
+      }
+      document.getElementById('range-no-match').hidden = matches !== 0;
+      positionDropdown();
+    }
+    rangeSearch.addEventListener('input', filterQuickRanges);
+
+    function prepareRangeMenu() {
+      rangeFrom.value = state.rangeInputs.from;
+      rangeTo.value = state.rangeInputs.to;
+      rangeForm.querySelectorAll('[type="datetime-local"]').forEach(input => input.classList.add('picker-anchor'));
+      rangeError.hidden = true;
+      rangeSearch.value = '';
+      filterQuickRanges();
+    }
+
+    rangeForm.querySelectorAll('[data-calendar]').forEach(button => {
+      const key = button.dataset.calendar;
+      const field = document.getElementById('range-' + key);
+      const calendar = document.getElementById('calendar-' + key);
+      button.addEventListener('click', () => {
+        const ms = readRangeField(field.value.trim(), key === 'to');
+        const fallback = key === 'from' ? state.bounds.start : state.bounds.end;
+        calendar.value = formatTime(Number.isFinite(ms) ? ms : fallback).replace(' ', 'T');
+        if (calendar.showPicker) {
+          try { calendar.showPicker(); return; } catch { /* Fall back to the inline control. */ }
+        }
+        calendar.classList.remove('picker-anchor');
+        calendar.focus();
+        positionDropdown();
+      });
+      calendar.addEventListener('input', () => {
+        if (!Number.isFinite(calendar.valueAsNumber)) return;
+        field.value = new Date(calendar.valueAsNumber).toISOString().slice(0, 19).replace('T', ' ');
+      });
+    });
+
+    rangeForm.addEventListener('input', () => { rangeError.hidden = true; });
+    rangeForm.addEventListener('submit', event => {
+      event.preventDefault();
+      const from = rangeFrom.value.trim(), to = rangeTo.value.trim();
+      const start = readRangeField(from, false), end = readRangeField(to, true);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
+        rangeError.textContent = start > end ? 'To must be at or after From.'
+          : `Use YYYY-MM-DD HH:mm:ss (${zone}), now, or now-5m. For skipped or repeated times use UTC with Z.`;
+        rangeError.hidden = false;
+        positionDropdown();
+        (!Number.isFinite(start) ? rangeFrom : rangeTo).focus();
+        return;
+      }
+      const preset = to === 'now' && Object.keys(quickRanges).find(key => from === 'now-' + key);
+      setDateRange(preset || 'Custom', { start, end }, { from, to });
+    });
+
+    function customRangeLabel({ start, end }) {
+      const a = formatTime(start), b = formatTime(end);
+      if (a.slice(0, 10) === b.slice(0, 10)) return `${a.slice(11, 19)} – ${b.slice(11, 19)}`;
+      const date = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: zone });
+      return `${date.format(start)} – ${date.format(end)}`;
+    }
+
+    function setDateRange(range, customBounds, inputs) {
+      closeDropdown(true);
+      state.range = range;
+      if (range === 'All') {
+        state.bounds = reportBounds;
+        state.rangeInputs = { from: '', to: '' };
+      } else if (range === 'Custom') {
+        state.bounds = customBounds;
+        state.rangeInputs = inputs;
+      } else {
+        state.rangeInputs = { from: 'now-' + range, to: 'now' };
+        state.bounds = { start: parseRangeTime(state.rangeInputs.from), end: reportBounds.end };
+      }
+      for (const button of rangeOptions.children) {
+        button.setAttribute('aria-pressed', String(button.dataset.range === range));
+      }
+      updateRangeLabels();
+      state.currentPage = 1;
+      applyFilters();
+    }
+
+    function updateRangeLabels() {
+      if (state.bounds) {
+        state.rangeInputs.from = localRangeInput(state.rangeInputs.from, state.bounds.start);
+        state.rangeInputs.to = localRangeInput(state.rangeInputs.to, state.bounds.end);
+      }
+      document.getElementById('range-label').textContent = quickRanges[state.range] || customRangeLabel(state.bounds);
+      rangeTrigger.title = state.bounds ? `${formatTime(state.bounds.start)} — ${formatTime(state.bounds.end)} ${zone}` : 'No events in report';
+      rangeTrigger.setAttribute('aria-label', 'Time range: ' + rangeTrigger.title);
+    }
+
+    function clearFilters() {
+      ['tool', 'status', 'error', 'run', 'client'].forEach(function (key) {
+        state[key] = 'All';
+        var label = document.getElementById('label-' + key);
+        if (label) label.textContent = 'All';
+      });
+      document.getElementById('filter-search').value = '';
+      setDateRange('All');
+    }
+
+    const eventsScroll = document.getElementById('events-scroll');
+    const eventsHeader = eventsScroll.querySelector('thead');
+
+    function updateEventRowHeight() {
+      const available = eventsScroll.clientHeight - eventsHeader.getBoundingClientRect().height;
+      if (available <= 0) return; // Events is hidden while viewing Statistics.
+      // Reserve space for a full page even when filters or the last page leave fewer rows.
+      const height = Math.min(60, Math.max(38, available / state.pageSize));
+      eventsScroll.style.setProperty('--event-row-height', `${height}px`);
+    }
+
+    function setPageSize(size) {
+      state.pageSize = size;
+      state.currentPage = 1;
+      document.querySelectorAll('.page-size-btn').forEach(btn => {
+        const isActive = Number(btn.dataset.pageSize) === size;
+        if (isActive) {
+          btn.classList.add('bg-light-surface-container-high', 'dark:bg-dark-surface-container-highest', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          btn.classList.remove('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+        } else {
+          btn.classList.remove('bg-light-surface-container-high', 'dark:bg-dark-surface-container-highest', 'text-light-on-surface', 'dark:text-dark-on-surface');
+          btn.classList.add('text-light-on-surface-variant', 'dark:text-dark-on-surface-variant');
+        }
+      });
+      goToPage(state.currentPage);
+      updateEventRowHeight();
+    }
+
+    function goToPage(page) {
+      const total = state.renderedRows.length;
+      const maxPage = Math.max(1, Math.ceil(total / state.pageSize));
+      state.currentPage = Math.min(Math.max(1, page), maxPage);
+      const host = document.getElementById('page-numbers');
+      if (host) {
+        const pages = [];
+        for (let i = 1; i <= maxPage; i++) {
+          if (i === 1 || i === maxPage || Math.abs(i - state.currentPage) <= 1) pages.push(i);
+        }
+        host.innerHTML = pages.map(function (p) {
+          const active = p === state.currentPage;
+          const cls = active
+            ? 'bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary'
+            : 'bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface';
+          return '<button type="button" data-page="' + p + '" class="page-num-btn h-7 min-w-[28px] px-sm rounded-sm font-mono text-mono-sm ' + cls + ' tabular-nums transition-colors duration-state-change ease-state-change">' + p + '</button>';
+        }).join('');
+      }
+      const prev = document.getElementById('page-prev-btn');
+      const next = document.getElementById('page-next-btn');
+      if (prev) prev.disabled = state.currentPage <= 1;
+      if (next) next.disabled = state.currentPage >= maxPage;
+      renderTable(state.renderedRows);
+    }
+
+    function changePage(delta) {
+      goToPage(state.currentPage + delta);
+    }
+
+    function updatePaginationLabel() {
+      const total = state.renderedRows.length;
+      if (total === 0) {
+        document.getElementById('table-count-label').textContent = 'Showing 0 of 0';
+        return;
+      }
+      const start = (state.currentPage - 1) * state.pageSize + 1;
+      const end = Math.min(state.currentPage * state.pageSize, total);
+      document.getElementById('table-count-label').textContent = `Showing ${start}–${end} of ${total.toLocaleString()}`;
+    }
+
+    function sortBy(key) {
+      if (state.sortKey === key) {
+        state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        state.sortKey = key;
+        state.sortDir = key === 'timestamp' || key === 'duration_ms' || key === 'rows' ? 'desc' : 'asc';
+      }
+      document.querySelectorAll('[id^="sort-"]').forEach(icon => {
+        icon.classList.add('opacity-0');
+        icon.classList.remove('text-light-primary', 'dark:text-dark-primary');
+      });
+      const activeIcon = document.getElementById('sort-' + key);
+      if (activeIcon) {
+        activeIcon.classList.remove('opacity-0');
+        activeIcon.classList.add('text-light-primary', 'dark:text-dark-primary');
+        activeIcon.textContent = state.sortDir === 'asc' ? 'arrow_upward' : 'arrow_downward';
+      }
+      applyFilters();
+    }
+
+    function sortToolSummary(key) {
+      if (state.toolSortKey === key) {
+        state.toolSortDir = state.toolSortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        state.toolSortKey = key;
+        state.toolSortDir = key === 'tool' ? 'asc' : 'desc';
+      }
+      document.querySelectorAll('[id^="tool-sort-"]').forEach(icon => {
+        icon.classList.add('opacity-0');
+        icon.classList.remove('text-light-primary', 'dark:text-dark-primary');
+      });
+      const activeIcon = document.getElementById('tool-sort-' + key);
+      if (activeIcon) {
+        activeIcon.classList.remove('opacity-0');
+        activeIcon.classList.add('text-light-primary', 'dark:text-dark-primary');
+        activeIcon.textContent = state.toolSortDir === 'asc' ? 'arrow_upward' : 'arrow_downward';
+      }
+      renderStatistics();
+    }
+
+    function hasActiveFilterNow() {
+      return state.tool !== 'All' || state.status !== 'All' || state.error !== 'All' || state.run !== 'All' || state.client !== 'All' || state.range !== 'All' || (document.getElementById('filter-search').value || '').trim() !== '';
+    }
+
+    function applyFilters() {
+      const q = (document.getElementById('filter-search').value || '').trim().toLowerCase();
+      const filtered = AUDIT_EVENTS.filter(row => {
+        if (state.range !== 'All') {
+          const ts = Date.parse(row.timestamp);
+          if (ts < state.bounds.start || ts > state.bounds.end) return false;
+        }
+        if (state.tool !== 'All' && row.tool !== state.tool) return false;
+        if (state.status !== 'All') {
+          const statusStr = row.ok ? 'OK' : 'FAIL';
+          if (statusStr !== state.status) return false;
+        }
+        if (state.error !== 'All' && row.error !== state.error) return false;
+        if (state.run !== 'All' && row.run_id !== state.run) return false;
+        if (state.client !== 'All' && row.client !== state.client) return false;
+        if (q) {
+          const hay = [row.timestamp, row.run_id, row.client, row.source, row.tool, row.operation, row.error].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        const av = a[state.sortKey];
+        const bv = b[state.sortKey];
+        let cmp = 0;
+        if (typeof av === 'number' && typeof bv === 'number') {
+          cmp = av - bv;
+        } else if (typeof av === 'boolean' && typeof bv === 'boolean') {
+          cmp = (av === bv) ? 0 : (av ? 1 : -1);
+        } else {
+          cmp = String(av).localeCompare(String(bv));
+        }
+        return state.sortDir === 'asc' ? cmp : -cmp;
+      });
+
+      state.renderedRows = filtered;
+      state.stats = hasActiveFilterNow() ? computeFilteredStats(filtered) : BASELINE_STATS;
+      document.getElementById('range-empty').hidden = state.range === 'All' || filtered.length > 0;
+      goToPage(state.currentPage);
+      updateLiveCards(state.stats);
+      if (state.activeTab === 'statistics') renderStatistics();
+    }
+
+    function filteredTimeSeries(rows, bounds) {
+      if (!bounds) return [];
+      const { start, end } = bounds;
+      const span = end - start;
+      const count = Math.min(8, span + 1);
+      const width = Math.max(1, span / count);
+      const buckets = Array.from({ length: count }, (_, i) => ({ start: start + Math.ceil(i * width), count: 0 }));
+      for (const row of rows) {
+        // The final bucket includes the exact end of the window.
+        const index = Math.floor((Date.parse(row.timestamp) - start) / width);
+        buckets[Math.min(index, count - 1)].count++;
+      }
+      return buckets;
+    }
+
+    function computeFilteredStats(rows) {
+      const total = rows.length;
+      const errors = rows.filter(r => !r.ok).length;
+      const durationsSorted = rows.map(r => r.duration_ms).sort((a, b) => a - b);
+      const avg = total ? durationsSorted.reduce((s, v) => s + v, 0) / total : 0;
+      const p95 = total ? durationsSorted[Math.ceil(total * 0.95) - 1] : 0;
+      const timeSeries = filteredTimeSeries(rows, state.bounds);
+
+      const durBuckets = [
+        { label: '0-10ms', count: rows.filter(r => r.duration_ms <= 10).length },
+        { label: '10-50ms', count: rows.filter(r => r.duration_ms > 10 && r.duration_ms <= 50).length },
+        { label: '50-100ms', count: rows.filter(r => r.duration_ms > 50 && r.duration_ms <= 100).length },
+        { label: '100ms+', count: rows.filter(r => r.duration_ms > 100).length }
+      ];
+
+      const toolMap = Object.create(null);
+      const errMap = new Map();
+      const runMap = new Map();
+      rows.forEach(r => {
+        if (!toolMap[r.tool]) toolMap[r.tool] = { tool: r.tool, calls: 0, ok: 0, durs: [], rows: 0, errors: 0 };
+        const t = toolMap[r.tool];
+        t.calls += 1;
+        if (r.ok) t.ok += 1; else t.errors += 1;
+        t.durs.push(r.duration_ms);
+        t.rows += r.rows;
+        if (r.error) errMap.set(r.error, (errMap.get(r.error) || 0) + 1);
+        runMap.set(r.run_id, (runMap.get(r.run_id) || 0) + 1);
+      });
+      const tools = Object.values(toolMap).map(t => {
+        const sorted = t.durs.slice().sort((a, b) => a - b);
+        const tAvg = sorted.reduce((s, v) => s + v, 0) / t.calls;
+        const tP95 = sorted[Math.ceil(sorted.length * 0.95) - 1];
+        return { tool: t.tool, calls: t.calls, ok: t.ok, avgMs: tAvg, p95Ms: tP95, rows: t.rows, errors: t.errors };
+      }).sort((a, b) => b.calls - a.calls);
+
+      const errorCodes = Array.from(errMap, ([code, count]) => ({ code, count }))
+        .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+      const runs = Array.from(runMap, ([label, count]) => ({ label, count }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+      return {
+        total,
+        errors,
+        avgMs: avg.toFixed(1),
+        p95Ms: p95.toFixed(1),
+        timeSeries,
+        durations: durBuckets,
+        tools,
+        runs,
+        errorCodes
+      };
+    }
+
+    function updateLiveCards(data) {
+      var total = document.getElementById('kpi-total');
+      var failed = document.getElementById('kpi-failed');
+      var avg = document.getElementById('kpi-avg');
+      var p95 = document.getElementById('kpi-p95');
+      if (total) total.textContent = Number(data.total || 0).toLocaleString();
+      if (failed) failed.textContent = Number(data.errors || 0).toLocaleString();
+      if (avg) avg.textContent = Number(data.avgMs || 0).toFixed(1);
+      if (p95) p95.textContent = Number(data.p95Ms || 0).toFixed(1);
+
+      function setCount(id, n, noun) {
+        var el = document.getElementById(id);
+        if (el) el.textContent = n + ' ' + noun + (n === 1 ? '' : 's');
+      }
+      setCount('sidebar-tool-count', data.tools.length, 'tool');
+      setCount('sidebar-error-count', data.errorCodes.length, 'type');
+      setCount('sidebar-run-count', data.runs.length, 'run');
+
+      function rows(items) {
+        const maxCount = items.length ? items[0].count : 1;
+        return items.map(function ({ label, count }) {
+          return '<div class="flex flex-col gap-xs">' +
+            '<div class="flex items-center justify-between">' +
+              '<span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">' + esc(label) + '</span>' +
+              '<span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">' + esc(count) + '</span>' +
+            '</div>' +
+            '<div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">' +
+              '<div class="h-full rounded-full bg-bar-1" style="width: ' + (count / maxCount * 100) + '%;"></div>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      }
+      var toolBody = document.getElementById('sidebar-tool');
+      var errorBody = document.getElementById('sidebar-error');
+      var runBody = document.getElementById('sidebar-run');
+      if (toolBody) toolBody.innerHTML = rows(data.tools.map(t => ({ label: t.tool, count: t.calls })));
+      if (errorBody) errorBody.innerHTML = rows(data.errorCodes.map(e => ({ label: e.code, count: e.count })));
+      if (runBody) runBody.innerHTML = rows(data.runs.map(e => ({ label: runLabelForCard(e.label), count: e.count })));
+    }
+
+    function renderStatistics() {
+      const data = state.stats;
+      const successRate = data.total > 0 ? (((data.total - data.errors) / data.total) * 100).toFixed(1) + '%' : '0.0%';
+      document.getElementById('stat-kpi-total').textContent = data.total.toLocaleString();
+      document.getElementById('stat-kpi-success').textContent = successRate;
+      document.getElementById('stat-kpi-avg').textContent = data.avgMs;
+      document.getElementById('stat-kpi-p95').textContent = data.p95Ms;
+      document.getElementById('stat-kpi-errors').textContent = data.errors.toLocaleString();
+
+      // 1. Calls over time (SVG single-series line/area chart + Table view)
+      const w = 680;
+      const h = 190;
+      const padL = 36;
+      const padR = 16;
+      const padT = 14;
+      const padB = 26;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const maxTimeCount = Math.max(1, ...data.timeSeries.map(d => d.count));
+      const span = state.bounds ? state.bounds.end - state.bounds.start : 0;
+      const pts = data.timeSeries.map((d, i) => {
+        const time = formatTime(d.start);
+        const label = span >= 86400000 ? time.slice(5, 16) : span >= 60000 * data.timeSeries.length ? time.slice(11, 16) : time.slice(11);
+        const x = padL + (i / Math.max(1, data.timeSeries.length - 1)) * plotW;
+        const y = padT + plotH - (d.count / maxTimeCount) * plotH;
+        const hint = `${formatTime(d.start, true)} ${offsetLabel(d.start)}`;
+        return { ...d, x, y, label, time, hint };
+      });
+      const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+      const areaPath = !pts.length ? '' : `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+      const yTicks = maxTimeCount === 1 ? [0, 1] : [0, Math.round(maxTimeCount / 2), maxTimeCount];
+
+      document.getElementById('chart-time-view').innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-[190px] overflow-visible" role="img" aria-label="Calls over time line chart">
+          ${yTicks.map(t => {
+            const yy = padT + plotH - (t / maxTimeCount) * plotH;
+            return `
+              <line x1="${padL}" y1="${yy.toFixed(1)}" x2="${w - padR}" y2="${yy.toFixed(1)}" class="stroke-light-outline-variant dark:stroke-dark-outline-variant" stroke-width="1" stroke-dasharray="2 2" />
+              <text x="${padL - 8}" y="${(yy + 3).toFixed(1)}" text-anchor="end" class="fill-light-on-surface-variant dark:fill-dark-on-surface-variant font-mono text-[11px]">${t}</text>
+            `;
+          }).join('')}
+          <path d="${areaPath}" fill="#3E90FF" fill-opacity="0.12"></path>
+          <path d="${linePath}" fill="none" stroke="#3E90FF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>
+          ${pts.map(p => `
+            <text x="${p.x.toFixed(1)}" y="${h - 6}" text-anchor="middle" class="fill-light-on-surface-variant dark:fill-dark-on-surface-variant font-mono text-[11px]">${esc(p.label)}</text>
+            <circle
+              cx="${p.x.toFixed(1)}"
+              cy="${p.y.toFixed(1)}"
+              r="4"
+              fill="#3E90FF"
+              class="cursor-pointer transition-transform"
+              data-tooltip-title="${esc(p.hint)}"
+              data-tooltip-value="${p.count.toLocaleString()} calls"
+            />
+          `).join('')}
+        </svg>`;
+
+      document.getElementById('table-time-view').innerHTML = `
+        <table class="w-full border-collapse text-left">
+          <thead class="bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <tr>
+              <th class="px-sm py-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Time</th>
+              <th class="px-sm py-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right" data-design-text-token="label-sm">Calls</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+            ${pts.map(d => `
+              <tr>
+                <td class="px-sm py-xs font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm" title="${esc(d.hint)}">${esc(d.time)}</td>
+                <td class="px-sm py-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right tabular-nums" data-design-text-token="mono-sm">${d.count.toLocaleString()}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>`;
+
+      // 3. Duration distribution (Histogram + Table view)
+      const maxDur = Math.max(1, ...data.durations.map(d => d.count));
+      const barColors = ['bg-bar-1', 'bg-bar-2', 'bg-bar-3', 'bg-bar-4'];
+      document.getElementById('chart-duration-view').innerHTML = `
+        <div class="grid grid-cols-4 gap-sm items-end h-[168px] pt-md">
+          ${data.durations.map((d, i) => {
+            const pctH = Math.max(4, Math.round((d.count / maxDur) * 100));
+            const share = data.total > 0 ? ((d.count / data.total) * 100).toFixed(1) : '0.0';
+            return `
+              <div
+                class="flex flex-col items-center gap-xs h-full justify-end cursor-default"
+                data-tooltip-title="${esc(d.label)}"
+                data-tooltip-value="${d.count.toLocaleString()} calls (${share}%)"
+              >
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">${d.count}</span>
+                <div class="w-full h-[112px] flex items-end bg-light-surface-container-low dark:bg-dark-surface-container-low rounded-sm overflow-hidden">
+                  <div class="w-full ${barColors[i]} rounded-t-sm transition-all" style="height: ${pctH}%;"></div>
+                </div>
+                <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap" data-design-text-token="mono-sm">${esc(d.label)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>`;
+
+      document.getElementById('table-duration-view').innerHTML = `
+        <table class="w-full border-collapse text-left">
+          <thead class="bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <tr>
+              <th class="px-sm py-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Bucket</th>
+              <th class="px-sm py-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right" data-design-text-token="label-sm">Calls</th>
+              <th class="px-sm py-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right" data-design-text-token="label-sm">Share</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+            ${data.durations.map(d => {
+              const share = data.total > 0 ? ((d.count / data.total) * 100).toFixed(1) : '0.0';
+              return `
+                <tr>
+                  <td class="px-sm py-xs font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">${esc(d.label)}</td>
+                  <td class="px-sm py-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right tabular-nums" data-design-text-token="mono-sm">${d.count.toLocaleString()}</td>
+                  <td class="px-sm py-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right tabular-nums" data-design-text-token="mono-sm">${share}%</td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`;
+
+      // 2. Calls by tool (Horizontal bars + Table view, click to filter Events)
+      const sortedByCalls = data.tools;
+      const maxToolCalls = Math.max(1, ...sortedByCalls.map(t => t.calls));
+      document.getElementById('chart-tool-view').innerHTML = sortedByCalls.length === 0
+        ? `<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">No tool calls in current filter.</span>`
+        : sortedByCalls.map((t, i) => {
+            const pct = Math.max(4, Math.round((t.calls / maxToolCalls) * 100));
+            const share = data.total > 0 ? ((t.calls / data.total) * 100).toFixed(1) : '0.0';
+            const shade = barColors[Math.min(i, 3)];
+            return `
+              <button
+                type="button"
+                data-tool="${esc(t.tool)}"
+                data-tooltip-title="${esc(t.tool)}"
+                data-tooltip-value="${t.calls.toLocaleString()} calls (${share}%)"
+                class="w-full text-left flex flex-col gap-xs rounded-sm p-xs -mx-xs hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change"
+              >
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">${esc(t.tool)}</span>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">${t.calls.toLocaleString()}</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                  <div class="h-full rounded-full ${shade}" style="width: ${pct}%;"></div>
+                </div>
+              </button>`;
+          }).join('');
+
+      document.getElementById('table-tool-view').innerHTML = `
+        <table class="w-full border-collapse text-left">
+          <thead class="bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <tr>
+              <th class="px-sm py-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Tool</th>
+              <th class="px-sm py-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right" data-design-text-token="label-sm">Calls</th>
+              <th class="px-sm py-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right" data-design-text-token="label-sm">Share</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+            ${sortedByCalls.map(t => {
+              const share = data.total > 0 ? ((t.calls / data.total) * 100).toFixed(1) : '0.0';
+              return `
+                <tr data-tool="${esc(t.tool)}" class="cursor-pointer hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+                  <td class="px-sm py-xs font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">${esc(t.tool)}</td>
+                  <td class="px-sm py-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right tabular-nums" data-design-text-token="mono-sm">${t.calls.toLocaleString()}</td>
+                  <td class="px-sm py-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right tabular-nums" data-design-text-token="mono-sm">${share}%</td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`;
+
+      // 4. Success rate by tool
+      document.getElementById('stat-success-by-tool').innerHTML = sortedByCalls.length === 0
+        ? `<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">No tool data in current filter.</span>`
+        : `
+          <table class="w-full border-collapse text-left">
+            <thead class="border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <tr>
+                <th class="py-xs pr-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Tool</th>
+                <th class="py-xs px-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right" data-design-text-token="label-sm">Calls</th>
+                <th class="py-xs pl-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right" data-design-text-token="label-sm">OK%</th>
+                <th class="py-xs pl-sm w-20"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+              ${sortedByCalls.map(t => {
+                const okPct = t.calls > 0 ? ((t.ok / t.calls) * 100).toFixed(1) : '0.0';
+                return `
+                  <tr data-tool="${esc(t.tool)}" class="cursor-pointer hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+                    <td class="py-sm pr-sm font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">${esc(t.tool)}</td>
+                    <td class="py-sm px-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right tabular-nums" data-design-text-token="mono-sm">${t.calls.toLocaleString()}</td>
+                    <td class="py-sm pl-sm text-right whitespace-nowrap">
+                      <span class="inline-flex items-center gap-xs font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">
+                        <span class="material-symbols-outlined text-light-success dark:text-dark-success" style="font-size: 13px;">check_circle</span>
+                        <span>${okPct}%</span>
+                      </span>
+                    </td>
+                    <td class="py-sm pl-sm">
+                      <div class="w-16 h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                        <div class="h-full rounded-full bg-bar-2" style="width: ${okPct}%;"></div>
+                      </div>
+                    </td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+          </table>`;
+
+      // 5. Errors by code
+      document.getElementById('stat-error-codes-count').textContent = `${data.errorCodes.length} ${data.errorCodes.length === 1 ? 'code' : 'codes'}`;
+      const maxErr = Math.max(1, ...data.errorCodes.map(e => e.count));
+      document.getElementById('stat-errors-by-code').innerHTML = data.errorCodes.length === 0
+        ? `<span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">No errors in current filter.</span>`
+        : `
+          <table class="w-full border-collapse text-left">
+            <thead class="border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <tr>
+                <th class="py-xs pr-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Error code</th>
+                <th class="py-xs px-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right" data-design-text-token="label-sm">Count</th>
+                <th class="py-xs pl-sm w-20"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+              ${data.errorCodes.map((e, i) => {
+                const pct = Math.max(6, Math.round((e.count / maxErr) * 100));
+                const shade = barColors[Math.min(i, 3)];
+                return `
+                  <tr>
+                    <td class="py-sm pr-sm font-mono text-mono-sm text-light-error dark:text-dark-error" data-design-text-token="mono-sm">${esc(e.code)}</td>
+                    <td class="py-sm px-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right tabular-nums" data-design-text-token="mono-sm">${e.count.toLocaleString()}</td>
+                    <td class="py-sm pl-sm">
+                      <div class="w-16 h-1.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high overflow-hidden">
+                        <div class="h-full rounded-full ${shade}" style="width: ${pct}%;"></div>
+                      </div>
+                    </td>
+                  </tr>`;
+              }).join('')}
+            </tbody>
+          </table>`;
+
+      // Bottom: Full sortable Tool summary table
+      const summaryRows = data.tools.map(t => ({
+        ...t,
+        okPct: t.calls > 0 ? (t.ok / t.calls) * 100 : 0
+      }));
+      summaryRows.sort((a, b) => {
+        const av = a[state.toolSortKey];
+        const bv = b[state.toolSortKey];
+        const cmp = typeof av === 'number' ? av - bv : String(av).localeCompare(String(bv));
+        return state.toolSortDir === 'asc' ? cmp : -cmp;
+      });
+
+      const summaryBody = document.getElementById('tool-summary-body');
+      summaryBody.innerHTML = summaryRows.length === 0
+        ? `<tr><td colspan="7" class="px-md py-xl text-center font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">No tool summary data matches the active filters.</td></tr>`
+        : summaryRows.map((t, idx) => {
+            const stripe = idx % 2 === 0
+              ? 'bg-light-surface-container dark:bg-dark-surface-container'
+              : 'bg-light-surface-container-low dark:bg-dark-surface-container-low';
+            const errClass = t.errors > 0
+              ? 'text-light-error dark:text-dark-error'
+              : 'text-light-on-surface-variant dark:text-dark-on-surface-variant';
+            const statusIcon = t.errors === 0
+              ? `<span class="material-symbols-outlined text-light-success dark:text-dark-success" style="font-size: 13px;">check_circle</span>`
+              : `<span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 13px;">info</span>`;
+            return `
+              <tr data-tool="${esc(t.tool)}" class="${stripe} cursor-pointer hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+                <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(t.tool)}</span></td>
+                <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${t.calls.toLocaleString()}</span></td>
+                <td class="px-sm py-sm whitespace-nowrap text-right">
+                  <span class="inline-flex items-center justify-end gap-xs font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">
+                    ${statusIcon}
+                    <span>${t.okPct.toFixed(1)}%</span>
+                  </span>
+                </td>
+                <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${Number(t.avgMs).toFixed(1)}</span></td>
+                <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${Number(t.p95Ms).toFixed(1)}</span></td>
+                <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">${t.rows.toLocaleString()}</span></td>
+                <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md ${errClass} tabular-nums" data-design-text-token="mono-md">${t.errors.toLocaleString()}</span></td>
+              </tr>`;
+          }).join('');
+    }
+
+    function renderTable(rows) {
+      const tbody = document.getElementById('audit-table-body');
+      updatePaginationLabel();
+      const start = (state.currentPage - 1) * state.pageSize;
+      const pageRows = rows.slice(start, start + state.pageSize);
+
+      if (pageRows.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="10" class="px-md py-xl text-center">
+              <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">${AUDIT_EVENTS.length ? 'No audit events match the active filters.' : 'No event details available.'}</span>
+            </td>
+          </tr>`;
+        return;
+      }
+
+      tbody.innerHTML = pageRows.map((row, idx) => {
+        const stripe = idx % 2 === 0
+          ? 'bg-light-surface-container dark:bg-dark-surface-container'
+          : 'bg-light-surface-container-low dark:bg-dark-surface-container-low';
+        const statusBadge = row.ok
+          ? `<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container">
+               <span class="material-symbols-outlined" style="font-size: 13px;">check_circle</span>
+               <span class="font-label text-label-sm" data-design-text-token="label-sm">OK</span>
+             </span>`
+          : `<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container">
+               <span class="material-symbols-outlined" style="font-size: 13px;">cancel</span>
+               <span class="font-label text-label-sm" data-design-text-token="label-sm">FAIL</span>
+             </span>`;
+        const truncTag = row.truncated
+          ? `<span class="ml-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" title="Result truncated">trunc</span>`
+          : '';
+        const errClass = row.error && row.error !== '-'
+          ? 'text-light-error dark:text-dark-error'
+          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant';
+        const errorText = row.error && row.error !== '-' ? esc(row.error) : '-';
+
+        return `
+          <tr data-row-index="${start + idx}" class="${stripe} cursor-pointer hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md" title="${esc(timestampHint(row.timestamp))}">${formatTime(Date.parse(row.timestamp))}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">${esc(row.run_id)}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">${esc(row.client)}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-md">${esc(row.source)}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.tool)}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${esc(row.operation || '-')}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.rows)}</span>${truncTag}</td>
+            <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.duration_ms)} ms</span></td>
+            <td class="px-sm py-1.5 whitespace-nowrap">${statusBadge}</td>
+            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md ${errClass}" data-design-text-token="mono-md">${errorText}</span></td>
+          </tr>`;
+      }).join('');
+    }
+
+    document.getElementById('audit-table-body').addEventListener('click', function (e) {
+      var tr = e.target.closest('[data-row-index]');
+      if (tr) openDrawer(Number(tr.dataset.rowIndex));
+    });
+
+    document.getElementById('page-numbers').addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-page]');
+      if (btn) goToPage(Number(btn.dataset.page));
+    });
+    document.getElementById('page-prev-btn').addEventListener('click', function () { changePage(-1); });
+    document.getElementById('page-next-btn').addEventListener('click', function () { changePage(1); });
+
+    function openDrawer(idx) {
+      const row = state.renderedRows[idx];
+      if (!row) return;
+
+      const timestamp = document.getElementById('drawer-timestamp');
+      timestamp.textContent = `${formatTime(Date.parse(row.timestamp))} ${zone}`;
+      timestamp.title = timestampHint(row.timestamp);
+      const badge = document.getElementById('drawer-status-badge');
+      if (row.ok) {
+        badge.className = 'inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container';
+        badge.innerHTML = `<span class="material-symbols-outlined" style="font-size: 13px;">check_circle</span><span class="font-label text-label-sm" data-design-text-token="label-sm">OK</span>`;
+      } else {
+        badge.className = 'inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container';
+        badge.innerHTML = `<span class="material-symbols-outlined" style="font-size: 13px;">cancel</span><span class="font-label text-label-sm" data-design-text-token="label-sm">FAIL</span>`;
+      }
+
+      document.getElementById('drawer-run-id').textContent = row.run_id;
+      document.getElementById('drawer-seq').textContent = row.seq;
+      document.getElementById('drawer-schema').textContent = row.v;
+
+      document.getElementById('drawer-client').textContent = row.client;
+      document.getElementById('drawer-source').textContent = row.source;
+      document.getElementById('drawer-tool').textContent = row.tool;
+      document.getElementById('drawer-operation').textContent = row.operation ?? '-';
+
+      document.getElementById('drawer-rows').textContent = row.rows;
+      document.getElementById('drawer-duration').textContent = row.duration_ms;
+      document.getElementById('drawer-truncated').textContent = row.truncated ?? '-';
+      document.getElementById('drawer-error').textContent = row.error ?? '-';
+
+      document.getElementById('drawer-raw-json').textContent = JSON.stringify(row, null, 2);
+
+      document.getElementById('inspect-drawer-root').removeAttribute('hidden');
+    }
+
+    function closeDrawer() {
+      resetCopyFeedback();
+      document.getElementById('inspect-drawer-root').setAttribute('hidden', '');
+    }
+
+    let copyRequest = 0;
+    const copyError = document.getElementById('copy-error');
+    function resetCopyFeedback() {
+      copyRequest++;
+      copyError.textContent = '';
+      document.querySelectorAll('#copy-run-btn span:first-child, #copy-json-btn span:first-child').forEach(icon => {
+        icon.textContent = 'content_copy';
+      });
+    }
+
+    async function copyText(sourceId, btnId) {
+      resetCopyFeedback();
+      const request = copyRequest;
+      try {
+        await navigator.clipboard.writeText(document.getElementById(sourceId).textContent);
+      } catch {
+        if (request === copyRequest) copyError.textContent = 'Copy failed. Please copy manually.';
+        return;
+      }
+      if (request !== copyRequest) return;
+      const icon = document.getElementById(btnId).querySelector('.material-symbols-outlined');
+      icon.textContent = 'check';
+      setTimeout(() => {
+        if (request === copyRequest) icon.textContent = 'content_copy';
+      }, 1200);
+    }
+
+    populateFilterOptions();
+    updateZoneLabels();
+    setDateRange('All');
+    if ('ResizeObserver' in window) {
+      const observer = new ResizeObserver(updateEventRowHeight);
+      observer.observe(eventsScroll);
+      observer.observe(eventsHeader);
+    } else {
+      updateEventRowHeight();
+      window.addEventListener('resize', updateEventRowHeight);
+    }
+  </script>
+
+
+</body></html>

@@ -1,0 +1,149 @@
+// Package auditviewer generates standalone HTML reports from local audit logs.
+package auditviewer
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/guosgbin/dblens-mcp/internal/audit"
+)
+
+// Options configures report generation. Non-positive limits omit all event
+// details without changing the summary or the time range.
+type Options struct {
+	Dir           string // Defaults to ~/.dblens-mcp/audit.
+	Output        string // Defaults to a timestamped HTML file in Dir.
+	MaxEvents     int
+	MaxEmbedBytes int64
+	Version       string
+}
+
+// Result describes the written report without retaining its events.
+type Result struct {
+	Path           string
+	Files          int
+	ValidEvents    int
+	BadLines       int
+	EmbeddedEvents int
+}
+
+// Generate summarizes all valid events and embeds the newest details that fit.
+func Generate(opts Options) (Result, error) {
+	if opts.Output != "" && !strings.EqualFold(filepath.Ext(opts.Output), ".html") {
+		return Result{}, errors.New("output file must have an .html extension")
+	}
+	dir, err := resolveAuditDir(opts.Dir)
+	if err != nil {
+		return Result{}, err
+	}
+	read, err := audit.ReadEvents(dir)
+	if err != nil {
+		return Result{}, err
+	}
+	events := read.Events
+	summary := buildSummary(events)
+	embedded, embeddedBytes := selectEmbedded(events, opts.MaxEvents, opts.MaxEmbedBytes)
+
+	generatedAt := time.Now().UTC()
+	data := reportData{
+		ProjectName:      "dblens-mcp",
+		Version:          opts.Version,
+		GeneratedAt:      generatedAt.Format(time.RFC3339),
+		FileCount:        read.Files,
+		EmptyFileCount:   read.EmptyFiles,
+		TotalEvents:      len(events),
+		FailedEvents:     summary.Errors,
+		BadLines:         read.BadLines,
+		AvgDurationMS:    summary.AvgDurationMS,
+		P95DurationMS:    summary.P95DurationMS,
+		EmbeddedEvents:   embedded,
+		EmbeddedBytes:    embeddedBytes,
+		TruncatedDetails: len(embedded) < len(events),
+		Summary:          summary,
+	}
+	// ReadEvents returns chronologically sorted events. Use the full log, not
+	// just the newest details that fit in the HTML, for the report bounds.
+	if len(events) > 0 {
+		data.EarliestEventAt = events[0].Timestamp
+		data.LatestEventAt = events[len(events)-1].Timestamp
+	}
+
+	path, err := resolveOutputPath(dir, opts.Output, generatedAt)
+	if err != nil {
+		return Result{}, err
+	}
+	var buf bytes.Buffer
+	if err := renderHTML(&buf, data); err != nil {
+		return Result{}, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return Result{}, err
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		return Result{}, err
+	}
+	return Result{
+		Path:           path,
+		Files:          read.Files,
+		ValidEvents:    len(events),
+		BadLines:       read.BadLines,
+		EmbeddedEvents: len(embedded),
+	}, nil
+}
+
+func resolveAuditDir(dir string) (string, error) {
+	if strings.TrimSpace(dir) != "" {
+		return filepath.Abs(dir)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve default audit dir: %w", err)
+	}
+	return filepath.Join(home, ".dblens-mcp", "audit"), nil
+}
+
+func resolveOutputPath(dir, output string, now time.Time) (string, error) {
+	if strings.TrimSpace(output) != "" {
+		return filepath.Abs(output)
+	}
+	base := filepath.Join(dir, "audit-viewer-"+now.Format("20060102-150405")+".html")
+	if _, err := os.Stat(base); os.IsNotExist(err) {
+		return base, nil
+	}
+	for i := 2; ; i++ {
+		candidate := fmt.Sprintf("%s-%d.html", strings.TrimSuffix(base, ".html"), i)
+		if _, err := os.Stat(candidate); os.IsNotExist(err) {
+			return candidate, nil
+		}
+	}
+}
+
+func selectEmbedded(events []audit.Event, maxEvents int, maxBytes int64) ([]audit.Event, int) {
+	if maxEvents <= 0 || maxBytes <= 0 || len(events) == 0 {
+		return []audit.Event{}, 0
+	}
+	selected := make([]audit.Event, 0, min(maxEvents, len(events)))
+	var total int
+	for i := len(events) - 1; i >= 0 && len(selected) < maxEvents; i-- {
+		raw, err := json.Marshal(events[i])
+		if err != nil {
+			continue
+		}
+		size := int64(len(raw))
+		if int64(total)+size > maxBytes {
+			break
+		}
+		selected = append(selected, events[i])
+		total += len(raw)
+	}
+	for i, j := 0, len(selected)-1; i < j; i, j = i+1, j-1 {
+		selected[i], selected[j] = selected[j], selected[i]
+	}
+	return selected, total
+}
