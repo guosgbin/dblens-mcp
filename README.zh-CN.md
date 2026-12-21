@@ -14,13 +14,12 @@
 - 支持直连 MySQL 或通过 SSH 跳板机连接。
 - 严格 TOML 配置，使用 `${ENV_VAR}` 注入敏感信息。
 - 本地 JSONL 调用日志只包含有界字段。
-- 诊断信息写入 stderr；stdout 只承载 MCP 协议消息。
+- MCP Server 模式下，stdout 只承载 MCP 协议消息，诊断信息写入 stderr。
 
 ## 环境要求
 
-- Go 1.27.2 或更高版本。
-- 一个可连接的 MySQL 用户账号和数据库。
-- 支持启动 stdio server 的 MCP 客户端。
+- 从源码构建：Go 1.27.2 或更高版本。
+- 使用 MCP Server：可连接的 MySQL 账号和数据库，以及支持启动 stdio 服务的 MCP 客户端。
 
 ## 快速开始
 
@@ -31,7 +30,7 @@ export DB_PASSWORD='your-password'
 ./dblens-mcp --config ./config.toml
 ```
 
-`--config` 是必填参数。v1 只支持 `--transport stdio`。
+启动 MCP Server 时必须指定 `--config`。v1 只支持 `--transport stdio`。
 
 退出码：`0` 正常，`1` 运行时错误，`2` 参数或配置错误。
 
@@ -74,11 +73,15 @@ export DB_PASSWORD='your-password'
 - `[capabilities]`：`write` 和 `explain_analyze` 默认为 `false`。
 - `[audit]`：默认目录为 `<home>/.dblens-mcp/audit`；`retention_days` 默认为 `30`。
 
-相对审计路径以配置文件所在目录为基准。配置只在启动时读取；修改后需要重连。
+`audit.dir` 的相对路径以配置文件所在目录为基准。修改配置后需重启服务。
+
+> **请使用独立的审计目录。** 服务启动时会递归清理该目录及其子目录中超过 `retention_days` 天未修改的**所有文件**，包括 HTML 报告。需要长期保留的报告请保存到审计目录之外。设置 `retention_days = 0` 可关闭自动清理，不影响日志写入。
 
 ## 审计日志
 
-每个到达工具处理器的调用写入一条 JSONL 记录。字段：
+启动时会用临时文件检查审计目录是否可写，检查后立即删除该临时文件。仅连接、握手或列出工具不会创建 JSONL 日志。首次写入有效审计记录时才创建本次运行的 JSONL 文件，后续调用共用该文件。
+
+每个到达工具处理器的调用，无论成功还是失败，都记录一条审计事件。字段：
 
 ```text
 v, timestamp, run_id, seq, client, source, tool, operation, rows,
@@ -86,10 +89,30 @@ duration_ms, ok, truncated, error
 ```
 
 ```json
-{"v":1,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-...","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false}
+{"v":1,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false}
 ```
 
 这是本地操作历史，不是合规审计证据。它不会记录 SQL 原文、结果值、凭据或原始错误。写入失败只会在 stderr 告警，不会改变工具响应。
+
+## 审计日志查看器
+
+从本地 JSONL 日志生成 HTML 报告，支持搜索、筛选、查看事件详情和统计图表。查看器将报告路径输出到 stdout，无需指定 `--config`，也无需连接 MySQL 或启动 MCP Server。
+
+```bash
+./dblens-mcp audit-viewer
+./dblens-mcp audit-viewer -dir /path/to/audit -output ./report.html
+./dblens-mcp audit-viewer -open=false
+```
+
+| 参数 | 默认值 | 说明 |
+|---|---|---|
+| `-dir` | `~/.dblens-mcp/audit` | 扫描 JSONL 文件的目录 |
+| `-output` | 审计目录下带时间戳的 `audit-viewer-*.html` | 默认不覆盖已有文件。指定路径须以 `.html` 结尾，**同名文件会被覆盖**。 |
+| `-max-events` | `50000` | 内嵌事件数上限 |
+| `-max-embed-mb` | `32` | 内嵌事件 JSON 的大小上限（1 MB = 1,048,576 字节） |
+| `-open` | `true` | 自动在浏览器中打开报告 |
+
+查看器从最新事件开始嵌入明细，达到任一上限即停止。任一上限设为 `0` 时只生成汇总统计。未筛选时统计覆盖全部有效事件；分页和筛选后的统计只基于内嵌事件。
 
 ## 开发
 

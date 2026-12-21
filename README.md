@@ -14,13 +14,12 @@
 - Direct MySQL connections or SSH-bastion connections.
 - Strict TOML config with `${ENV_VAR}` expansion for secrets.
 - Local JSONL audit log with bounded fields only.
-- Diagnostics go to stderr; stdout carries MCP protocol messages only.
+- In server mode, stdout carries only MCP messages. Diagnostics go to stderr.
 
 ## Requirements
 
-- Go 1.27.2 or newer.
-- A MySQL account and database.
-- An MCP client that can launch a stdio server.
+- To build from source: Go 1.27.2 or newer.
+- To use the MCP server: a MySQL account and database, and an MCP client that can launch a stdio server.
 
 ## Quick start
 
@@ -31,7 +30,7 @@ export DB_PASSWORD='your-password'
 ./dblens-mcp --config ./config.toml
 ```
 
-`--config` is required. v1 only supports `--transport stdio`.
+The MCP server requires `--config` and supports only `--transport stdio` in v1.
 
 Exit codes: `0` success, `1` runtime failure, `2` bad arguments or config.
 
@@ -74,11 +73,19 @@ Copy `config.example.toml` to `config.toml`. Unknown fields fail startup.
 - `[capabilities]`: `write` and `explain_analyze` default to `false`.
 - `[audit]`: default directory is `<home>/.dblens-mcp/audit`; `retention_days` defaults to `30`.
 
-Relative audit paths resolve against the config file directory. Config is loaded once at startup; reconnect after changes.
+Relative `audit.dir` paths resolve against the config file directory. Restart the server after changing the config.
+
+> **Use a dedicated audit directory.** At startup, the server deletes **all files** in this directory and its subdirectories last modified more than `retention_days` days ago, including HTML reports. Save reports you want to keep outside this directory. Set `retention_days = 0` to disable cleanup without disabling logging.
 
 ## Audit log
 
-One JSONL record is written per reachable tool call. Fields:
+At startup the server checks directory writability with a temporary file and
+immediately removes it. Connecting, initializing, or listing tools does not
+create a JSONL log. The first valid audit record creates the run's JSONL file;
+subsequent calls reuse it.
+
+Each call that reaches a tool handler produces one record, whether it succeeds
+or fails. Fields:
 
 ```text
 v, timestamp, run_id, seq, client, source, tool, operation, rows,
@@ -86,10 +93,32 @@ duration_ms, ok, truncated, error
 ```
 
 ```json
-{"v":1,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-...","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false}
+{"v":1,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false}
 ```
 
 This is local operation history, not compliance audit evidence. It never stores SQL text, result values, credentials, or raw errors. Write failures are warned on stderr and never change tool responses.
+
+## Audit log viewer
+
+Generate a searchable HTML report with event details, filters, and statistics.
+The viewer reads local JSONL files and prints the report path to stdout.
+It needs no `--config`, MySQL connection, or running MCP server.
+
+```bash
+./dblens-mcp audit-viewer
+./dblens-mcp audit-viewer -dir /path/to/audit -output ./report.html
+./dblens-mcp audit-viewer -open=false
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-dir` | `~/.dblens-mcp/audit` | Directory to scan for JSONL files |
+| `-output` | Timestamped `audit-viewer-*.html` in the audit directory | The default name avoids collisions. A custom path must end in `.html` and **overwrites an existing file**. |
+| `-max-events` | `50000` | Maximum number of embedded events |
+| `-max-embed-mb` | `32` | Maximum size of embedded event JSON in MB (1 MB = 1,048,576 bytes) |
+| `-open` | `true` | Open the report in the browser |
+
+The viewer embeds the newest events until either limit is reached. Set either limit to `0` for a summary-only report. Unfiltered statistics cover all valid events; pagination and filtered statistics use only embedded events.
 
 ## Development
 
