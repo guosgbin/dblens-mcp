@@ -75,6 +75,10 @@ func serve(ctx context.Context, cfg *config.Config, st *store.Store, rec *audit.
 }
 
 func run(args []string) int {
+	if len(args) > 0 && args[0] == "audit-viewer" {
+		return runAuditViewer(args[1:])
+	}
+
 	configPath, err := parseArgs(args)
 	if errors.Is(err, flag.ErrHelp) {
 		return exitOK
