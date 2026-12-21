@@ -96,6 +96,10 @@ duration_ms, ok, truncated, error
 
 ## 审计日志查看器
 
+![Audit Viewer - Events](docs/images/audit-viewer-events.png)
+
+![Audit Viewer - Statistics](docs/images/audit-viewer-statistics.png)
+
 从本地 JSONL 日志生成 HTML 报告，支持搜索、筛选、查看事件详情和统计图表。查看器将报告路径输出到 stdout，无需指定 `--config`，也无需连接 MySQL 或启动 MCP Server。
 
 ```bash

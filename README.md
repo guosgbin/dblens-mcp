@@ -99,6 +99,9 @@ duration_ms, ok, truncated, error
 This is local operation history, not compliance audit evidence. It never stores SQL text, result values, credentials, or raw errors. Write failures are warned on stderr and never change tool responses.
 
 ## Audit log viewer
+![Audit Viewer - Events](docs/images/audit-viewer-events.png)
+
+![Audit Viewer - Statistics](docs/images/audit-viewer-statistics.png)
 
 Generate a searchable HTML report with event details, filters, and statistics.
 The viewer reads local JSONL files and prints the report path to stdout.
