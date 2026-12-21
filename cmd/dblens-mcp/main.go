@@ -19,7 +19,7 @@ import (
 )
 
 // version is set at build time by GoReleaser via -ldflags.
-var version = "dev"
+var version = "v0.2.0"
 
 // Exit codes follow the CLI convention: 0 success, 1 runtime failure, 2 bad arguments or config.
 const (
