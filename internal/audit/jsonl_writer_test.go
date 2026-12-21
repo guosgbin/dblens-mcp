@@ -1,0 +1,100 @@
+package audit
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+func TestIdleRecorderLeavesNoFiles(t *testing.T) {
+	dir := t.TempDir()
+	var diag bytes.Buffer
+	rec, err := NewRecorder(Options{Dir: dir, RetentionDays: 30}, &diag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rec.Close(); err != nil || diag.Len() != 0 {
+		t.Fatalf("idle close: %v, diagnostics: %s", err, &diag)
+	}
+	entries, err := os.ReadDir(filepath.Dir(rec.run.path))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("idle recorder left files: %v, err=%v", entries, err)
+	}
+}
+
+func TestWriterOpensOnlyForValidBatchAndRetries(t *testing.T) {
+	r, err := newRun(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newJSONLWriter(r)
+	defer func() {
+		if syncErr, closeErr := w.close(); syncErr != nil || closeErr != nil {
+			t.Errorf("close: %v, %v", syncErr, closeErr)
+		}
+	}()
+	if got := w.appendBatch([]event{{}}); got != (writeResult{invalid: 1}) {
+		t.Fatalf("invalid batch: %+v", got)
+	}
+	if _, err := os.Stat(r.path); !os.IsNotExist(err) {
+		t.Fatalf("unexpected run file before first valid batch: %v", err)
+	}
+	// A path occupied after startup must never be truncated or appended to.
+	if err := os.WriteFile(r.path, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	next := func() event {
+		return r.begin("query", "test").completed(outcome{Error: "database_error"}, time.Now()).event()
+	}
+	if got := w.appendBatch([]event{next(), next()}); got != (writeResult{lost: 2, reason: "open_failed"}) {
+		t.Fatalf("occupied path: %+v", got)
+	}
+	if raw, err := os.ReadFile(r.path); err != nil || string(raw) != "existing" {
+		t.Fatalf("existing file changed: %q, %v", raw, err)
+	}
+	if err := os.Remove(r.path); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if got := w.appendBatch([]event{next()}); got != (writeResult{written: 1}) {
+			t.Fatalf("append after recovery: %+v", got)
+		}
+	}
+	got, err := ReadEvents(r.opts.Dir)
+	if err != nil || got.Files != 1 || len(got.Events) != 2 || got.Events[0].Seq != 3 || got.Events[1].Seq != 4 {
+		t.Fatalf("unexpected records after recovery: %+v, %v", got, err)
+	}
+}
+
+func TestConcurrentFirstCallsShareOneRunFile(t *testing.T) {
+	dir := t.TempDir()
+	rec, err := NewRecorder(Options{Dir: dir}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const calls = 2 * writeBatchSize
+	var wg sync.WaitGroup
+	for range calls {
+		wg.Go(func() {
+			rec.begin("list_tables", "test").finish(outcome{OK: true})
+		})
+	}
+	wg.Wait()
+	if err := rec.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadEvents(dir)
+	if err != nil || got.Files != 1 || len(got.Events) != calls || rec.Stats().Written != calls {
+		t.Fatalf("files=%d, events=%d, stats=%+v, err=%v", got.Files, len(got.Events), rec.Stats(), err)
+	}
+	seen := make(map[uint64]bool)
+	for _, e := range got.Events {
+		if e.RunID != rec.run.id || e.Seq == 0 || e.Seq > calls || seen[e.Seq] {
+			t.Fatalf("unexpected run or sequence: %+v", e)
+		}
+		seen[e.Seq] = true
+	}
+}

@@ -64,6 +64,15 @@ func onlyLog(t *testing.T, dir string) string {
 	return paths[0]
 }
 
+func assertNoAuditFiles(t *testing.T, dir string) {
+	t.Helper()
+	// Check for leftover startup probes as well as JSONL files.
+	paths, err := filepath.Glob(filepath.Join(dir, "logs", "*", "*"))
+	if err != nil || len(paths) != 0 {
+		t.Fatalf("unexpected audit files: %v, err=%v", paths, err)
+	}
+}
+
 const demoConfig = "[source]\nhost='127.0.0.1'\nport=1\ndatabase='unused'\n[audit]\ndir='logs'\n"
 
 func TestAuditShutdown(t *testing.T) {
@@ -90,10 +99,7 @@ func TestAuditShutdown(t *testing.T) {
 				t.Fatalf("%v: stdout %s stderr %s", err, out, &diag)
 			}
 			if tc.name == "later-store-failure" {
-				p := onlyLog(t, dir)
-				if err := os.Rename(p, p+".released"); err != nil {
-					t.Fatal(err)
-				}
+				assertNoAuditFiles(t, dir)
 			}
 		})
 	}

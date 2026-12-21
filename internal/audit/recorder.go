@@ -179,6 +179,10 @@ func (r *Recorder) consume(w *jsonlWriter) {
 		if result.invalid != 0 {
 			d.fault("invalid_event", result.invalid)
 		}
+		if result.written > 0 {
+			d.recover("open_failed")
+			d.recover("write_failed")
+		}
 		if result.reason != "" {
 			d.fault(result.reason, result.lost)
 		}
@@ -187,8 +191,7 @@ func (r *Recorder) consume(w *jsonlWriter) {
 		}
 		d.mu.Unlock()
 	}
-	// Keep the run's exclusive lock and diagnostics available until the
-	// one startup scan has finished. The scan never touches the event queue.
+	// Keep diagnostics available until the startup scan has finished.
 	r.retention.Wait()
 	syncErr, closeErr := w.close()
 	r.err = errors.Join(syncErr, closeErr)

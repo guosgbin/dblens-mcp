@@ -82,25 +82,24 @@ func TestAuditShutdownWriteFailure(t *testing.T) {
 	}
 }
 
-// A process exit would release a leaked lock too. Probe before this test
-// process exits so the assertion specifically exercises run's defers.
-func TestAuditShutdownReleasesAfterStoreError(t *testing.T) {
+func TestAuditRejectsUnwritableDayDirectory(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can write a read-only directory")
+	}
 	dir := physicalDir(t)
-	path := filepath.Join(dir, "bad-store.toml")
-	if err := os.WriteFile(path, []byte("[source]\ndsn='bad-dsn'\n[audit]\ndir='logs'\n"), 0600); err != nil {
+	day := filepath.Join(dir, "logs", time.Now().UTC().Format(time.DateOnly))
+	if err := os.MkdirAll(day, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if code := run([]string{"--config", path}); code != 2 {
-		t.Fatalf("exit %d", code)
-	}
-	f, err := os.Open(onlyLog(t, dir))
-	if err != nil {
+	if err := os.Chmod(day, 0500); err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		t.Fatal("run leaked audit lock", err)
+	cmd := child(t, dir, demoConfig)
+	out, err := cmd.CombinedOutput()
+	if err == nil || cmd.ProcessState.ExitCode() != exitError || !bytes.Contains(out, []byte("audit_error")) {
+		t.Fatalf("expected audit startup error, got %v: %s", err, out)
 	}
+	assertNoAuditFiles(t, dir)
 }
 
 func TestAuditShutdownBrokenPipe(t *testing.T) {

@@ -117,6 +117,7 @@ func TestAuditE2E(t *testing.T) {
 	if r := request(2, `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`); r.Error != nil {
 		t.Fatal(r)
 	}
+	assertNoAuditFiles(t, dir)
 	r := request(3, fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"query","arguments":{"sql":%q}}}`, query))
 	if r.Error != nil || r.Result.IsError || len(r.Result.Content) != 1 ||
 		r.Result.Content[0].Text != `{"rows":[{"marker_sql":"marker_row"}],"row_count":1,"truncated":true}` {

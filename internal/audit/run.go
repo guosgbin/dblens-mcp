@@ -17,13 +17,13 @@ type Options struct {
 	RetentionDays int64
 }
 
-// run owns one file and sequence space, independent of protocol session IDs.
+// A run reserves a file name and sequence space, independent of protocol session IDs.
 type run struct {
 	id      string
 	opts    Options
 	started time.Time
 	seq     atomic.Uint64
-	file    *os.File
+	path    string
 }
 
 // ticket captures bounded labels and the monotonic start time before dispatch.
@@ -54,30 +54,30 @@ func newRun(opts Options) (*run, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	id := uuid.NewV7().String()
-	path := filepath.Join(dir, "dblens-mcp-"+id+".jsonl")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, 0600)
+	// Fail fast on unwritable storage without leaving a JSONL file for an
+	// idle session. Close before removal, including on Windows.
+	probe, err := os.CreateTemp(dir, ".dblens-mcp-probe-*")
 	if err != nil {
 		return nil, err
 	}
+	if err := errors.Join(probe.Close(), os.Remove(probe.Name())); err != nil {
+		return nil, err
+	}
+	id := uuid.NewV7().String()
 	return &run{
 		id:      id,
 		opts:    opts,
 		started: started,
-		file:    f,
+		path:    filepath.Join(dir, "dblens-mcp-"+id+".jsonl"),
 	}, nil
 }
 
 // initReason is safe for stderr even if the cause contains raw input.
 func initReason(err error) string {
-	switch {
-	case errors.Is(err, fs.ErrPermission):
+	if errors.Is(err, fs.ErrPermission) {
 		return "check directory and file permissions"
-	case errors.Is(err, fs.ErrExist):
-		return "could not allocate a unique run file"
-	default:
-		return "cannot create an audit file; check directory and storage"
 	}
+	return "cannot initialize audit storage; check directory and storage"
 }
 
 func (r *run) begin(tool, client string) ticket {
