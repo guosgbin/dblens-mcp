@@ -1,4 +1,4 @@
-package main
+package dblensmcp
 
 import (
 	"bufio"
@@ -21,8 +21,13 @@ func TestAuditChild(t *testing.T) {
 	if path == "" {
 		return
 	}
-	os.Args = []string{"dblens-mcp", "--config", path}
-	main()
+	os.Exit(Run([]string{"--config", path}, "test"))
+}
+
+func TestLibraryEntryPoint(t *testing.T) {
+	if code := Run([]string{"--help"}, "test"); code != exitOK {
+		t.Fatalf("Run --help = %d, want %d", code, exitOK)
+	}
 }
 
 func child(t *testing.T, dir, text string) *exec.Cmd {
@@ -168,6 +173,23 @@ func TestAuditRedactionStartup(t *testing.T) {
 		out, err := cmd.Output()
 		if err == nil || cmd.ProcessState.ExitCode() != 2 || len(out) != 0 || strings.Contains(diag.String(), "SENSITIVE_") || !strings.Contains(diag.String(), "config_error") || !strings.Contains(diag.String(), tc.reason) {
 			t.Errorf("want %s without raw values: %v %s %s", tc.reason, err, out, &diag)
+		}
+	}
+}
+
+func TestResultLimitStartupError(t *testing.T) {
+	for _, tc := range []struct{ key, value, reason string }{
+		{"max_cell_chars", "-1", "limits.max_cell_chars"},
+		{"max_result_bytes", "0", "limits.max_result_bytes"},
+		{"max_cell_chars", "'SECRET'", "TOML"},
+		{"max_result_bytes", "'SECRET'", "TOML"},
+	} {
+		cmd := child(t, physicalDir(t), demoConfig+"[limits]\n"+tc.key+"="+tc.value+"\n")
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err == nil || cmd.ProcessState.ExitCode() != 2 || len(out) != 0 || !strings.Contains(stderr.String(), tc.reason) || strings.Contains(stderr.String(), "SECRET") {
+			t.Errorf("%s=%s: %s %s, %v", tc.key, tc.value, out, stderr.String(), err)
 		}
 	}
 }

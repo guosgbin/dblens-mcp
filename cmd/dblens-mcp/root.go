@@ -1,5 +1,5 @@
 // Command dblens-mcp is the core package: it assembles the sub-packages and owns the process lifecycle.
-package main
+package dblensmcp
 
 import (
 	"context"
@@ -18,9 +18,6 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
-// version is set at build time by GoReleaser via -ldflags.
-var version = "v0.2.0"
-
 // Exit codes follow the CLI convention: 0 success, 1 runtime failure, 2 bad arguments or config.
 const (
 	exitOK    = 0
@@ -33,12 +30,6 @@ const defaultTransport = "stdio"
 
 // errUsage signals invalid launch arguments; the details are already on stderr.
 var errUsage = errors.New("invalid arguments")
-
-func main() {
-	// A disconnected stdout must return EPIPE, not kill us before audit drain.
-	signal.Ignore(syscall.SIGPIPE)
-	os.Exit(run(os.Args[1:]))
-}
 
 func parseArgs(args []string) (string, error) {
 	flags := flag.NewFlagSet("dblens-mcp", flag.ContinueOnError)
@@ -68,15 +59,17 @@ func newRecorder(cfg *config.Config) (*audit.Recorder, error) {
 	}, os.Stderr)
 }
 
-func serve(ctx context.Context, cfg *config.Config, st *store.Store, rec *audit.Recorder) error {
+func serve(ctx context.Context, cfg *config.Config, st *store.Store, rec *audit.Recorder, version string) error {
 	srv := mcpserver.NewServer(cfg, st, version, rec)
 	ss := server.NewStdioServer(srv)
 	return ss.Listen(ctx, os.Stdin, os.Stdout)
 }
 
-func run(args []string) int {
+func Run(args []string, version string) int {
+	// A disconnected stdout must return EPIPE, not kill us before audit drain.
+	signal.Ignore(syscall.SIGPIPE)
 	if len(args) > 0 && args[0] == "audit-viewer" {
-		return runAuditViewer(args[1:])
+		return runAuditViewer(args[1:], version)
 	}
 
 	configPath, err := parseArgs(args)
@@ -127,7 +120,7 @@ func run(args []string) int {
 	// stdout carries MCP messages only; diagnostics go to stderr.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := serve(ctx, cfg, st, rec); err != nil && !errors.Is(err, context.Canceled) {
+	if err := serve(ctx, cfg, st, rec, version); err != nil && !errors.Is(err, context.Canceled) {
 		fmt.Fprintln(os.Stderr, "server_error: stdio listener failed")
 		return exitError
 	}
