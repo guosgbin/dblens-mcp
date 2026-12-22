@@ -2,18 +2,20 @@
 
 [English](README.md)
 
-`dblens-mcp` 是一个 Go 编写的 MySQL MCP server。它通过 stdio 暴露一组默认只读的工具，并写入有界的本地调用日志。
+`dblens-mcp` 是一个 Go 编写的 MySQL MCP server。它通过 stdio 暴露工具，默认只读；写入和 `EXPLAIN ANALYZE` 由显式能力开关授权，并生成有界的本地调用日志。
 
 > 当前范围：仅支持 MySQL 的 stdio MCP server。SQL 语法树解析、优化建议、打分和 Redis 支持是规划方向，尚未实现。
 
 ## 功能
 
 - 基于 `mcp-go` v1.10.0 的 MCP stdio 传输。
-- 默认只读；写入工具和 `EXPLAIN ANALYZE` 工具需要显式开启。
-- SQL 护栏：只允许单语句，禁止可执行注释，禁止服务端文件访问。
-- 支持直连 MySQL 或通过 SSH 跳板机连接。
-- 严格 TOML 配置，使用 `${ENV_VAR}` 注入敏感信息。
-- 本地 JSONL 调用日志只包含有界字段。
+- 默认只读；写入和 `EXPLAIN ANALYZE` 工具由显式能力开关授权。
+- SQL 护栏：只允许单语句，禁止可执行注释和服务端文件访问；`query` 拒绝 `EXPLAIN ANALYZE`。
+- 支持直连 MySQL 或通过 SSH 跳板机连接（私钥或 agent）。
+- 严格 TOML 配置：未知字段启动失败；连接和 SSH 字段支持 `${ENV_VAR}`，缺失变量启动失败。
+- 结果三层限流：行数、单元格字符数、总字节数；通过 `truncation_reasons` 告诉调用方下一步怎么取。
+- 本地 JSONL 调用日志只记录有界元数据，不保存 SQL、结果值、凭据或原始错误。
+- 审计查看器可从 v2 日志生成 HTML 报告，展示返回大小和截断统计。
 - MCP Server 模式下，stdout 只承载 MCP 协议消息，诊断信息写入 stderr。
 
 ## 环境要求
@@ -24,13 +26,13 @@
 ## 快速开始
 
 ```bash
-go build -o dblens-mcp ./cmd/dblens-mcp
+go build -o dblens-mcp .
 cp config.example.toml config.toml
 export DB_PASSWORD='your-password'
 ./dblens-mcp --config ./config.toml
 ```
 
-启动 MCP Server 时必须指定 `--config`。v1 只支持 `--transport stdio`。
+启动 MCP Server 时必须指定 `--config`。只支持 `--transport stdio`。
 
 退出码：`0` 正常，`1` 运行时错误，`2` 参数或配置错误。
 
@@ -64,12 +66,37 @@ export DB_PASSWORD='your-password'
 
 只有已开启的工具会被注册。未注册的工具会在到达处理器之前被拒绝。
 
+默认 `tools/list` 只返回前三个工具。开启任一能力会增加一个工具，两项全开共五个。注解是给客户端的提示，不授予权限。用 `query` 执行普通 `EXPLAIN SELECT ...` 查看预估计划；`query` 拒绝 `EXPLAIN ANALYZE`，即使已开启会真实执行查询的 `explain` 工具。
+
+### 控制查询结果
+
+先选需要的列，再限制行数。下面是 `tools/call` 的 `params`，假设 `orders.id` 是唯一主键：
+
+```json
+{"name":"query","arguments":{"sql":"SELECT id, note FROM orders ORDER BY id","max_rows":2,"timeout_secs":3}}
+```
+
+`sql` 仍是唯一必填项。`max_rows` 和 `timeout_secs`（秒）传入时必须是正整数；`null` 等同省略，0、负数、小数、布尔值或字符串会返回 `invalid_input`。省略时用全局值，超出时取全局上限；父请求更早到期则以它为准。`max_rows` 不会自动补 `LIMIT`，也不保证减少数据库扫描量。
+
+完整响应仍只有 `rows`、`row_count`（实际返回行数，不是总数）和 `truncated: false`。`truncated: true` 不只表示超行数。检查 `truncation_reasons` 的**所有**原因：
+
+| 原因 | 下一步示例 |
+|---|---|
+| `rows` | 按稳定键继续。若上一批最后的 id 为 2：`SELECT id, note FROM orders WHERE id > 2 ORDER BY id LIMIT 2` |
+| `cell_chars` | 文本只有前缀，JSON 前缀不一定能解析。默认上限下读取下一段：`SELECT SUBSTRING(note, 1001, 1000) FROM orders WHERE id = 1` |
+| `result_bytes` | 只返回放得下的完整行，首行过大时可能返回 0 行。减少列和行：`SELECT id FROM orders WHERE id = 1` |
+
+有 `cell_chars` 时，`truncated_cell_count` 是已返回行中被缩短的单元格总数。空间允许时，`truncated_cells` 最多列出前 20 个位置（从 0 开始的 `row` 和消歧后的 `column`）。主动取消为 `[cancelled]`，超时为 `[query_timeout]`，都不返回部分结果。**取消或超时不保证写入已回滚，不要自动重试写入。**
+
 ## 配置
 
 将 `config.example.toml` 复制为 `config.toml`。未知字段会导致启动失败。
 
 - `[source]`：`dsn` 和逐项配置二选一；`name` 是可选的审计标签；密钥使用 `${ENV_VAR}`。
-- `[limits]`：默认值为 `query_timeout = "10s"`、`max_rows = 1000`、`pool_max_connections = 10`。
+- `[limits]`：`query_timeout = "10s"`（1s–5m）、`max_rows = 1000`（1–10000）、`pool_max_connections = 10`。
+- 旧配置无需补键，重启后也会启用以下 `query` 专用默认值，单次请求不能覆盖：
+  - `max_cell_chars = 1000`（0–100000 个 Unicode 码点；0 仅关闭文本截断）。
+  - `max_result_bytes = 262144`（1024–16777216，不可关闭）。按 `content[0].text` 中业务 JSON 的 UTF-8 字节计，含转义和截断说明，不含 MCP 外层。
 - `[capabilities]`：`write` 和 `explain_analyze` 默认为 `false`。
 - `[audit]`：默认目录为 `<home>/.dblens-mcp/audit`；`retention_days` 默认为 `30`。
 
@@ -85,16 +112,22 @@ export DB_PASSWORD='your-password'
 
 ```text
 v, timestamp, run_id, seq, client, source, tool, operation, rows,
-duration_ms, ok, truncated, error
+duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated_cell_count
 ```
 
 ```json
-{"v":1,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false}
+{"v":2,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0}
 ```
 
 这是本地操作历史，不是合规审计证据。它不会记录 SQL 原文、结果值、凭据或原始错误。写入失败只会在 stderr 告警，不会改变工具响应。
 
+只有成功的 `query` 才记录最后四项。失败只记录错误分类，不记录诊断正文。列名和 `truncated_cells` 位置不会进入日志或报告。
+
 ## 审计日志查看器
+
+**升级提示：** v0.3.0 查看器只读 v2 日志。混合目录会跳过其他版本，并在 stderr 和页面按版本显示跳过数。若检测到其他版本且没有有效 v2，退出码为 1，不生成、打开或覆盖报告。查看 v1 请使用 v0.2.0 查看器或已有 HTML；其他版本请使用匹配的查看器。`--version` 仅改变显示的程序版本。
+
+Events 的 Size 和 Truncated 筛选只适用于成功查询。打开详情可查看精确字节数、原因和计数。Statistics 的响应总量、均值和截断率也只统计成功查询，无样本时显示 `—`。
 
 ![Audit Viewer - Events](docs/images/audit-viewer-events.png)
 
@@ -117,16 +150,3 @@ duration_ms, ok, truncated, error
 | `-open` | `true` | 自动在浏览器中打开报告 |
 
 查看器从最新事件开始嵌入明细，达到任一上限即停止。任一上限设为 `0` 时只生成汇总统计。未筛选时统计覆盖全部有效事件；分页和筛选后的统计只基于内嵌事件。
-
-## 开发
-
-```bash
-go build ./...
-go test ./... -timeout 180s
-```
-
-## 路线图
-
-- MySQL 语法树解析
-- SQL 优化建议和打分
-- Redis 支持

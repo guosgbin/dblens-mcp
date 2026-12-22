@@ -2,18 +2,20 @@
 
 [中文版](README.zh-CN.md)
 
-`dblens-mcp` is a Go-based MySQL MCP server. It exposes a small, read-only-by-default tool set over stdio and writes a bounded local call log.
+`dblens-mcp` is a Go-based MySQL MCP server. It exposes tools over stdio, read-only by default; write and `EXPLAIN ANALYZE` tools are enabled only by explicit capability switches, with a bounded local call log.
 
 > Current scope: a stdio MCP server for MySQL. SQL AST parsing, optimization hints, scoring, and Redis support are planned directions, not shipped features.
 
 ## Features
 
 - MCP stdio transport built on `mcp-go` v1.10.0.
-- Read-only by default; write and `EXPLAIN ANALYZE` tools are opt-in.
-- SQL guardrails: one statement, no executable comments, no server-side file access.
-- Direct MySQL connections or SSH-bastion connections.
-- Strict TOML config with `${ENV_VAR}` expansion for secrets.
-- Local JSONL audit log with bounded fields only.
+- Read-only by default; write and `EXPLAIN ANALYZE` tools are enabled only by explicit capability switches.
+- SQL guardrails: one statement, no executable comments, no server-side file access; `query` rejects `EXPLAIN ANALYZE`.
+- Direct MySQL connections or SSH-bastion connections (private key or agent).
+- Strict TOML config: unknown fields fail startup; connection and SSH fields support `${ENV_VAR}`, and missing variables fail startup.
+- Result limits at three levels: rows, cell characters, and total bytes; `truncation_reasons` tells the caller what to fetch next.
+- Local JSONL audit log with bounded metadata only: no SQL, result values, credentials, or raw errors.
+- Audit viewer generates HTML reports from v2 logs, including response size and truncation statistics.
 - In server mode, stdout carries only MCP messages. Diagnostics go to stderr.
 
 ## Requirements
@@ -24,13 +26,13 @@
 ## Quick start
 
 ```bash
-go build -o dblens-mcp ./cmd/dblens-mcp
+go build -o dblens-mcp .
 cp config.example.toml config.toml
 export DB_PASSWORD='your-password'
 ./dblens-mcp --config ./config.toml
 ```
 
-The MCP server requires `--config` and supports only `--transport stdio` in v1.
+The MCP server requires `--config` and supports only `--transport stdio`.
 
 Exit codes: `0` success, `1` runtime failure, `2` bad arguments or config.
 
@@ -64,12 +66,37 @@ Inject secrets through the client environment instead of storing plaintext passw
 
 Only enabled tools are registered. Unregistered tools are rejected before reaching a handler.
 
+By default `tools/list` returns the first three tools. Each switch adds one, for five with both enabled. Annotations are hints, not permissions. Use `query` with plain `EXPLAIN SELECT ...` for estimates. `query` rejects `EXPLAIN ANALYZE` even when the separate `explain` tool is enabled to execute the query.
+
+### Query result control
+
+Select only the columns you need, then limit the sample. These `tools/call` parameters assume `orders.id` is the primary key:
+
+```json
+{"name":"query","arguments":{"sql":"SELECT id, note FROM orders ORDER BY id","max_rows":2,"timeout_secs":3}}
+```
+
+Only `sql` is required. `max_rows` and `timeout_secs` (seconds) must be positive integers when supplied; `null` behaves like omission, and zero, negative numbers, fractions, booleans or strings return `invalid_input`. Omitted values inherit the global limits; larger values are capped. An earlier parent deadline wins. `max_rows` does not add `LIMIT` to SQL or guarantee less work for MySQL.
+
+Complete results still contain only `rows`, `row_count` (rows delivered, not a total) and `truncated: false`. `truncated: true` means more than a row limit. Check **all** entries in `truncation_reasons`:
+
+| Reason | Example recovery |
+|---|---|
+| `rows` | Continue by stable key. If the last id was 2: `SELECT id, note FROM orders WHERE id > 2 ORDER BY id LIMIT 2` |
+| `cell_chars` | Text is a prefix; a JSON prefix may not parse. With the default limit, read the next slice: `SELECT SUBSTRING(note, 1001, 1000) FROM orders WHERE id = 1` |
+| `result_bytes` | Only whole rows fit, possibly none if the first is too large. Select fewer columns and rows: `SELECT id FROM orders WHERE id = 1` |
+
+With `cell_chars`, `truncated_cell_count` counts all shortened cells in delivered rows. If space permits, `truncated_cells` lists up to the first 20 positions (zero-based `row` and disambiguated `column`). Cancellation (`[cancelled]`) and timeout (`[query_timeout]`) return no partial results. **Neither guarantees rollback of a write. Never retry a write automatically.**
+
 ## Configuration
 
 Copy `config.example.toml` to `config.toml`. Unknown fields fail startup.
 
 - `[source]`: use either `dsn` or individual fields, not both. `name` is an optional audit label; secrets use `${ENV_VAR}`.
-- `[limits]`: defaults are `query_timeout = "10s"`, `max_rows = 1000`, `pool_max_connections = 10`.
+- `[limits]`: `query_timeout = "10s"` (1s–5m), `max_rows = 1000` (1–10000), `pool_max_connections = 10`.
+- Old configurations inherit these `query`-only defaults on restart. Neither can be overridden per request:
+  - `max_cell_chars = 1000` (0–100000 Unicode code points; 0 disables only text shortening).
+  - `max_result_bytes = 262144` (1024–16777216; cannot be disabled). Counts UTF-8 bytes of the result JSON in `content[0].text`, including escapes and truncation metadata, not the MCP envelope.
 - `[capabilities]`: `write` and `explain_analyze` default to `false`.
 - `[audit]`: default directory is `<home>/.dblens-mcp/audit`; `retention_days` defaults to `30`.
 
@@ -89,16 +116,23 @@ or fails. Fields:
 
 ```text
 v, timestamp, run_id, seq, client, source, tool, operation, rows,
-duration_ms, ok, truncated, error
+duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated_cell_count
 ```
 
 ```json
-{"v":1,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false}
+{"v":2,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0}
 ```
 
 This is local operation history, not compliance audit evidence. It never stores SQL text, result values, credentials, or raw errors. Write failures are warned on stderr and never change tool responses.
 
+Only successful `query` calls include the last four fields. Failures record the error category, not the diagnostic text. Column names and `truncated_cells` positions never enter logs or reports.
+
 ## Audit log viewer
+
+**Upgrade:** The v0.3.0 Viewer reads only v2 logs. Mixed directories skip other versions and show counts by version on stderr and in the report. If unsupported versions are found without any valid v2 events, the Viewer exits with code 1 without creating, opening or overwriting a report. For v1, use the v0.2.0 Viewer or existing HTML; for other versions, use a matching Viewer. `--version` changes only the displayed program version.
+
+Events shows Size and filters by Truncated for successful queries only. Open Details for exact bytes, reasons and counts. Statistics uses only successful queries for total size, average size and truncation rate, displaying `—` without samples.
+
 ![Audit Viewer - Events](docs/images/audit-viewer-events.png)
 
 ![Audit Viewer - Statistics](docs/images/audit-viewer-statistics.png)

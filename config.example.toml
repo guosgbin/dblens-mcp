@@ -1,16 +1,18 @@
 # Copy to config.toml and fill it in; each user keeps their own copy.
-# Inject passwords/passphrases from the client environment via ${ENV_VAR}; do not store plaintext.
+# Inject passwords/passphrases (and other connection or SSH fields) from the client environment via ${ENV_VAR}; do not store plaintext.
+# ${ENV_VAR} must be set and non-empty; use "" for an intentionally empty value.
 
 [source]
 # Optional source alias for audit logs. Works with either DSN or individual fields.
 # Defaults to unknown; it is never inferred from connection details.
 # Use 1-64 ASCII letters, digits, underscores, dots or hyphens. Do not put credentials here.
-# name = "mysql-pre"
+name = "mysql-name"
 
 # Option 1: full DSN (choose one)
 # dsn = "app:${DB_PASSWORD}@tcp(127.0.0.1:3306)/appdb?parseTime=true"
 # Option 2: individual fields (choose one)
 host = "127.0.0.1"
+# port: 0 or omitted uses the driver default (3306); otherwise 1–65535.
 port = 3306
 database = "appdb"
 user = "app_ro"
@@ -22,27 +24,39 @@ password = "${DB_PASSWORD}"
 # port = 22
 # user = "deploy"
 # key = "~/.ssh/id_ed25519"          # Choose either key or agent; if neither is set, SSH_AUTH_SOCK is used
+# agent = "${SSH_AUTH_SOCK}"         # Alternative to key; passphrase is used only with key
 # passphrase = "${SSH_KEY_PASSPHRASE}"
 # host_key_fingerprint = "SHA256:..." # Strongly recommended
 
 [limits]
+# Restart to apply changes. Configs that omit these keys inherit the defaults; unknown keys are rejected.
+# query accepts positive integers max_rows and timeout_secs (seconds) to
+# lower these limits for one call. An earlier caller deadline still wins.
+# query_timeout: 1s–5m; max_rows: 1–10000. No LIMIT is added to the SQL.
 query_timeout = "10s"
 max_rows = 1000
-pool_max_connections = 10
+pool_max_connections = 10  # 1–100
+
+# query only; neither setting can be overridden per request.
+# truncated can combine rows, cell_chars and result_bytes; see README.
+max_cell_chars = 1000      # 0–100000 Unicode code points; 0 disables only text shortening
+max_result_bytes = 262144  # 1024–16777216 UTF-8 bytes of result JSON, including metadata
 
 [capabilities]
 # A switch is authorization: write = true also enables the execute tool; explain_analyze = true works the same way.
 # With no switches, only the three read-only tools are available.
+# Cancelling a write does not guarantee rollback; never retry automatically.
 write = false
+# query accepts ordinary EXPLAIN estimates. The explain tool runs EXPLAIN ANALYZE, which actually executes the query.
 explain_analyze = false
 
 # Optional: create a separate audit file per gateway process, not per prompt or conversation.
-# Existing configs need no changes; startup fails if the default directory is unwritable or unsafe.
-# [audit]
+# Existing configs need no changes; startup fails if the directory is unwritable or unsafe.
+[audit]
 # Defaults to <home>/.dblens-mcp/audit (Windows: %USERPROFILE%\.dblens-mcp\audit).
 # Relative paths resolve against this config file's directory, not the process working directory.
-# dir = "logs"
-# Defaults to 30 days; 0 disables automatic cleanup while audit logging continues. Instances sharing a directory should use the same retention.
-# retention_days = 30
-# One record per recognized tool call when healthy (including rejections); lost events are reported through stderr diagnostic counters.
-# This is local operation history, not compliance audit evidence, a durability guarantee, or proof of database commits.
+# Use a dedicated directory: cleanup deletes old files here, including generated reports.
+dir = "~/.dblens-mcp/audit"
+# Defaults to 30 days; 0 disables automatic cleanup while audit logging continues.
+retention_days = 30
+# Local operation history only; not compliance evidence or proof of database commits; see README.
