@@ -97,12 +97,22 @@ func outcomeFrom(tool, op, text string, isError bool) outcome {
 	switch tool {
 	case "query":
 		var r struct {
-			RowCount  int64 `json:"row_count"`
-			Truncated bool  `json:"truncated"`
+			RowCount  *int64   `json:"row_count"`
+			Truncated *bool    `json:"truncated"`
+			Reasons   []string `json:"truncation_reasons"`
+			CellCount int      `json:"truncated_cell_count"`
 		}
-		if json.Unmarshal([]byte(text), &r) == nil {
-			out.Rows = r.RowCount
-			out.Truncated = r.Truncated
+		if json.Unmarshal([]byte(text), &r) != nil || r.RowCount == nil || r.Truncated == nil {
+			// Reject the audit event rather than inventing a tool failure.
+			return outcome{}
+		}
+		out.Rows = *r.RowCount
+		out.Truncated = *r.Truncated
+		out.ResponseBytes = len(text)
+		out.Reasons = r.Reasons
+		out.CellCount = r.CellCount
+		if out.Reasons == nil {
+			out.Reasons = []string{}
 		}
 	case "execute":
 		var r struct {
@@ -146,9 +156,5 @@ func wireCategory(text string) string {
 	if end < 1 {
 		return "internal_error"
 	}
-	cat := text[1:end]
-	if cat == "query_timeout" && strings.Contains(strings.ToLower(text), "context canceled") {
-		return "cancelled"
-	}
-	return cat
+	return text[1:end]
 }

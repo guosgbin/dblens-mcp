@@ -1,4 +1,4 @@
-package main
+package dblensmcp
 
 import (
 	"bufio"
@@ -16,6 +16,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/guosgbin/dblens-mcp/internal/audit"
+	"github.com/guosgbin/dblens-mcp/internal/auditviewer"
 	"github.com/guosgbin/dblens-mcp/internal/config"
 	"github.com/guosgbin/dblens-mcp/internal/server"
 	"github.com/guosgbin/dblens-mcp/internal/store"
@@ -120,7 +121,7 @@ func TestAuditE2E(t *testing.T) {
 	assertNoAuditFiles(t, dir)
 	r := request(3, fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"query","arguments":{"sql":%q}}}`, query))
 	if r.Error != nil || r.Result.IsError || len(r.Result.Content) != 1 ||
-		r.Result.Content[0].Text != `{"rows":[{"marker_sql":"marker_row"}],"row_count":1,"truncated":true}` {
+		r.Result.Content[0].Text != `{"rows":[{"marker_sql":"marker_row"}],"row_count":1,"truncated":true,"truncation_reasons":["rows"]}` {
 		t.Fatal(r)
 	}
 	if r := request(4, `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"execute"}}`); r.Error == nil {
@@ -141,6 +142,14 @@ func TestAuditE2E(t *testing.T) {
 	if err != nil || !bytes.HasSuffix(raw, []byte("\n")) || bytes.Contains(raw, []byte("marker_")) {
 		t.Fatalf("invalid or unredacted audit file: %v %q", err, raw)
 	}
+	report, err := auditviewer.Generate(auditviewer.Options{Dir: filepath.Dir(path), MaxEvents: 10, MaxEmbedBytes: 1 << 20})
+	if err != nil || report.EmbeddedEvents != 1 {
+		t.Fatal(report, err)
+	}
+	html, err := os.ReadFile(report.Path)
+	if err != nil || bytes.Contains(html, []byte("marker_")) || bytes.Contains(html, []byte("truncated_cells")) {
+		t.Fatal("invalid or unredacted HTML", err)
+	}
 	lines := bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n"))
 	// One record: the query. The disabled execute call yields a protocol error
 	// but no audit record under the 004 audit scope.
@@ -155,7 +164,7 @@ func TestAuditE2E(t *testing.T) {
 			OK                                     bool
 			Truncated                              *bool
 		}
-		if err := json.Unmarshal(line, &e); err != nil || e.V != 1 || e.Seq != i+1 ||
+		if err := json.Unmarshal(line, &e); err != nil || e.V != 2 || e.Seq != i+1 ||
 			e.Client != "e2e-client" || e.Source != "e2e-source" || e.RunID == "" || filepath.Base(path) != "dblens-mcp-"+e.RunID+".jsonl" {
 			t.Fatalf("invalid audit envelope: %s (%v)", line, err)
 		}

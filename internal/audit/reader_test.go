@@ -1,8 +1,10 @@
 package audit
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -25,7 +27,7 @@ func writeAuditFixture(t *testing.T, dir string, lines ...string) {
 
 func TestReadEventsParsesValidEvent(t *testing.T) {
 	dir := t.TempDir()
-	writeAuditFixture(t, dir, `{"v":1,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`)
+	writeAuditFixture(t, dir, `{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`)
 
 	got, err := ReadEvents(dir)
 	if err != nil {
@@ -57,8 +59,8 @@ func TestReadEventsDistinguishesEmptyAndMalformedFiles(t *testing.T) {
 func TestReadEventsCountsBadLines(t *testing.T) {
 	dir := t.TempDir()
 	writeAuditFixture(t, dir,
-		`{"v":1,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"9619a1de-5f3a-4102-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
-		`{"v":1,"timestamp":"2026-12-20T22:34:13.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true,"extra":"bad"}`,
+		`{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"9619a1de-5f3a-4102-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
+		`{"v":2,"timestamp":"2026-12-20T22:34:13.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true,"extra":"bad"}`,
 		`not json`,
 	)
 
@@ -73,7 +75,7 @@ func TestReadEventsCountsBadLines(t *testing.T) {
 
 func TestReadEventsRejectsConditionalViolation(t *testing.T) {
 	dir := t.TempDir()
-	writeAuditFixture(t, dir, `{"v":1,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":false,"error":"database_error"}`)
+	writeAuditFixture(t, dir, `{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":false,"error":"database_error"}`)
 
 	got, err := ReadEvents(dir)
 	if err != nil {
@@ -87,8 +89,8 @@ func TestReadEventsRejectsConditionalViolation(t *testing.T) {
 func TestReadEventsOrdersByTimestampThenSeq(t *testing.T) {
 	dir := t.TempDir()
 	writeAuditFixture(t, dir,
-		`{"v":1,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
-		`{"v":1,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
+		`{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
+		`{"v":2,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
 	)
 
 	got, err := ReadEvents(dir)
@@ -97,5 +99,29 @@ func TestReadEventsOrdersByTimestampThenSeq(t *testing.T) {
 	}
 	if len(got.Events) != 2 || got.Events[0].Seq != 1 || got.Events[1].Seq != 2 {
 		t.Fatalf("unexpected order: %+v", got.Events)
+	}
+}
+
+func TestReadMixedVersions(t *testing.T) {
+	dir := t.TempDir()
+	data, err := os.ReadFile("testdata/mixed.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	valid := lines[0]
+	bad := []string{`{}`, `{"v":0}`, `{"v":null}`, `{"v":"1"}`, `{"v":1} {}`, `not-json`, strings.Repeat("x", readerMaxLineBytes+32), strings.Replace(valid, `"truncated_cell_count":0`, `"truncated_cell_count":null`, 1), strings.Replace(valid, `,"truncated_cell_count":0`, "", 1), strings.Replace(valid, `"ok":true`, `"ok":true,"unexpected":0`, 1), strings.Replace(valid, `"rows":1,`, "", 1), strings.Replace(valid, `"tool":"query"`, `"tool":"<unsafe>"`, 1)}
+	input := append(bad, `{"v":7,"unknown":"SECRET"}`)
+	input = append(input, lines...)
+	if err := os.WriteFile(filepath.Join(dir, "test.jsonl"), []byte(strings.Join(input, "\n")), 0600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadEvents(dir)
+	if err != nil || got.BadLines != len(bad) || got.SkippedVersions[1] != 1 || got.SkippedVersions[7] != 1 || len(got.Events) != 4 || got.Events[0].Seq != 1 || got.Events[3].Seq != 5 {
+		t.Fatalf("mixed: %+v, %v", got, err)
+	}
+	b, err := json.Marshal(got.Events[0])
+	if err != nil || !strings.Contains(string(b), `"truncation_reasons":[]`) || !strings.Contains(string(b), `"truncated_cell_count":0`) {
+		t.Fatal(string(b), err)
 	}
 }

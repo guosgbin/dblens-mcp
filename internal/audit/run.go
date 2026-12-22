@@ -49,6 +49,9 @@ func newRun(opts Options) (*run, error) {
 		filepath.Dir(opts.Dir) == opts.Dir || opts.RetentionDays < 0 {
 		return nil, errors.New("invalid audit options")
 	}
+	if opts.Source == "" {
+		opts.Source = unknown
+	}
 	started := time.Now()
 	dir := filepath.Join(opts.Dir, started.UTC().Format(time.DateOnly))
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -102,7 +105,7 @@ func (t ticket) completed(out outcome, end time.Time) completion {
 func (c completion) event() event {
 	t, out := c.ticket, c.outcome
 	e := event{
-		V:          1,
+		V:          currentVersion,
 		Timestamp:  t.started.UTC().Format(timestampLayout),
 		RunID:      t.runID,
 		Seq:        t.seq,
@@ -118,6 +121,10 @@ func (c completion) event() event {
 	if t.tool == "query" && out.OK {
 		truncated := out.Truncated
 		e.Truncated = &truncated
+		e.ResponseBytes = out.ResponseBytes
+		e.Reasons = out.Reasons
+		count := out.CellCount
+		e.CellCount = &count
 	}
 	return e
 }

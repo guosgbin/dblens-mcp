@@ -4,10 +4,11 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
-	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -15,29 +16,33 @@ import (
 const readerMaxLineBytes = 1 << 20
 
 // Event is the bounded audit record exposed to local readers. It is an
-// explicit projection of the v1 wire format, not a reflection-based copy.
+// explicit projection of the v2 wire format, not a reflection-based copy.
 type Event struct {
-	V          int    `json:"v"`
-	Timestamp  string `json:"timestamp"`
-	RunID      string `json:"run_id"`
-	Seq        uint64 `json:"seq"`
-	Client     string `json:"client"`
-	Source     string `json:"source"`
-	Tool       string `json:"tool"`
-	Operation  string `json:"operation,omitempty"`
-	Rows       int64  `json:"rows"`
-	DurationMS int64  `json:"duration_ms"`
-	OK         bool   `json:"ok"`
-	Truncated  *bool  `json:"truncated,omitempty"`
-	Error      string `json:"error,omitempty"`
+	V             int      `json:"v"`
+	Timestamp     string   `json:"timestamp"`
+	RunID         string   `json:"run_id"`
+	Seq           uint64   `json:"seq"`
+	Client        string   `json:"client"`
+	Source        string   `json:"source"`
+	Tool          string   `json:"tool"`
+	Operation     string   `json:"operation,omitempty"`
+	Rows          int64    `json:"rows"`
+	DurationMS    int64    `json:"duration_ms"`
+	OK            bool     `json:"ok"`
+	Truncated     *bool    `json:"truncated,omitempty"`
+	ResponseBytes int      `json:"response_bytes,omitempty"`
+	Reasons       []string `json:"truncation_reasons,omitzero"`
+	CellCount     *int     `json:"truncated_cell_count,omitempty"`
+	Error         string   `json:"error,omitempty"`
 }
 
 // ReadResult holds the valid events and the number of skipped lines.
 type ReadResult struct {
-	Events     []Event
-	Files      int // All scanned JSONL files, including empty files from older runs.
-	EmptyFiles int
-	BadLines   int
+	Events          []Event
+	Files           int // All scanned JSONL files, including empty files from older runs.
+	EmptyFiles      int
+	BadLines        int
+	SkippedVersions map[int]int
 }
 
 // ReadEvents scans dir for JSONL audit files. Invalid lines are counted and
@@ -59,40 +64,22 @@ func ReadEvents(dir string) (ReadResult, error) {
 	}
 	sort.Strings(paths)
 
-	result := ReadResult{Files: len(paths)}
+	result := ReadResult{Files: len(paths), SkippedVersions: make(map[int]int)}
+	// Reuse a single bounded line buffer, including room for the newline.
+	reader := bufio.NewReaderSize(nil, readerMaxLineBytes+1)
 	for _, path := range paths {
 		f, err := os.Open(path)
 		if err != nil {
 			return ReadResult{}, err
 		}
-		scanner := bufio.NewScanner(f)
-		scanner.Buffer(make([]byte, 64*1024), readerMaxLineBytes)
-		hasLines := false
-		for scanner.Scan() {
-			hasLines = true
-			var wire event
-			dec := json.NewDecoder(bytes.NewReader(scanner.Bytes()))
-			dec.DisallowUnknownFields()
-			if err := dec.Decode(&wire); err != nil || !wire.valid() {
-				result.BadLines++
-				continue
-			}
-			result.Events = append(result.Events, projectEvent(wire))
-		}
-		scanErr := scanner.Err()
+		reader.Reset(f)
+		scanErr := result.readFile(reader)
 		closeErr := f.Close()
 		if scanErr != nil {
-			if errors.Is(scanErr, bufio.ErrTooLong) {
-				result.BadLines++
-				continue
-			}
 			return ReadResult{}, scanErr
 		}
 		if closeErr != nil {
 			return ReadResult{}, closeErr
-		}
-		if !hasLines {
-			result.EmptyFiles++
 		}
 	}
 
@@ -105,24 +92,95 @@ func ReadEvents(dir string) (ReadResult, error) {
 	return result, nil
 }
 
+func (r *ReadResult) readFile(reader *bufio.Reader) error {
+	empty := true
+	for {
+		line, err := reader.ReadSlice('\n')
+		if len(line) > 0 {
+			empty = false
+			if err == bufio.ErrBufferFull {
+				r.BadLines++
+				for err == bufio.ErrBufferFull {
+					_, err = reader.ReadSlice('\n')
+				}
+			} else if !r.readLine(line) {
+				r.BadLines++
+			}
+		}
+		if err == io.EOF {
+			if empty {
+				r.EmptyFiles++
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// Classify the envelope before applying the closed v2 field set. Older
+// versions are counted separately and never projected into the report.
+func (r *ReadResult) readLine(line []byte) bool {
+	var fields map[string]json.RawMessage
+	var version int
+	if json.Unmarshal(line, &fields) != nil || json.Unmarshal(fields["v"], &version) != nil || version <= 0 {
+		return false
+	}
+	if version != currentVersion {
+		r.SkippedVersions[version]++
+		return true
+	}
+	required := 0
+	for key, value := range fields {
+		if bytes.Equal(value, []byte("null")) {
+			return false
+		}
+		switch key {
+		case "v", "timestamp", "run_id", "seq", "client", "source", "tool", "rows", "duration_ms", "ok":
+			required++
+		case "operation", "error":
+			if bytes.Equal(value, []byte(`""`)) {
+				return false
+			}
+		case "response_bytes", "truncated", "truncation_reasons", "truncated_cell_count":
+		default:
+			return false
+		}
+	}
+	var w event
+	if required != 10 || json.Unmarshal(line, &w) != nil || !w.valid() {
+		return false
+	}
+	if _, present := fields["response_bytes"]; present && w.ResponseBytes == 0 {
+		return false
+	}
+	r.Events = append(r.Events, projectEvent(w))
+	return true
+}
+
 func projectEvent(w event) Event {
 	e := Event{
-		V:          w.V,
-		Timestamp:  w.Timestamp,
-		RunID:      w.RunID,
-		Seq:        w.Seq,
-		Client:     w.Client,
-		Source:     w.Source,
-		Tool:       w.Tool,
-		Operation:  string(w.Operation),
-		Rows:       w.Rows,
-		DurationMS: w.DurationMS,
-		OK:         w.OK,
-		Error:      string(w.Error),
+		V:             w.V,
+		Timestamp:     w.Timestamp,
+		RunID:         w.RunID,
+		Seq:           w.Seq,
+		Client:        w.Client,
+		Source:        w.Source,
+		Tool:          w.Tool,
+		Operation:     string(w.Operation),
+		Rows:          w.Rows,
+		DurationMS:    w.DurationMS,
+		OK:            w.OK,
+		Error:         string(w.Error),
+		ResponseBytes: w.ResponseBytes,
+		Reasons:       slices.Clone(w.Reasons),
 	}
 	if w.Truncated != nil {
 		truncated := *w.Truncated
 		e.Truncated = &truncated
+		count := *w.CellCount
+		e.CellCount = &count
 	}
 	return e
 }

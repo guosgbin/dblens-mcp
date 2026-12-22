@@ -98,3 +98,35 @@ func TestConcurrentFirstCallsShareOneRunFile(t *testing.T) {
 		seen[e.Seq] = true
 	}
 }
+
+func TestFullQueueDoesNotRetainResultOrDuplicate(t *testing.T) {
+	var log bytes.Buffer
+	r, err := newRun(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No consumer: a zero-capacity queue deterministically exercises the drop path.
+	rec := &Recorder{run: r, queue: make(chan completion), diag: diagnostics{out: &log, warned: map[string]bool{}}}
+	a := rec.begin("query", "demo")
+	out := outcomeFrom("query", "SELECT", `{"rows":[{"secret":"sensitive"}],"row_count":1,"truncated":false}`, false)
+	a.finish(out)
+	a.finish(out)
+	if st := rec.Stats(); st.Lost != 1 || st.Received != 1 || !bytes.Contains(log.Bytes(), []byte("queue_full")) || bytes.Contains(log.Bytes(), []byte("secret")) {
+		t.Fatal(st, log.String())
+	}
+}
+
+func TestMalformedQuerySummaryIsNotARecordedFailure(t *testing.T) {
+	var log bytes.Buffer
+	rec, err := NewRecorder(Options{Dir: t.TempDir()}, &log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.begin("query", "demo").finish(outcomeFrom("query", "SELECT", `{"rows":["private"]}`, false))
+	if err := rec.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if st := rec.Stats(); st.Lost != 1 || st.Written != 0 || !bytes.Contains(log.Bytes(), []byte("invalid_event")) || bytes.Contains(log.Bytes(), []byte("private")) {
+		t.Fatal(st, log.String())
+	}
+}
