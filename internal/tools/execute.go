@@ -16,14 +16,23 @@ type executeResp struct {
 	LastInsertID int64 `json:"last_insert_id"`
 }
 
+func newExecuteTool() mcp.Tool {
+	return mcp.NewTool(string(toolExecute),
+		mcp.WithDescription("Run potentially destructive write SQL. Cancellation does not guarantee rollback. Never retry automatically."),
+		mcp.WithReadOnlyHintAnnotation(false),
+		mcp.WithDestructiveHintAnnotation(true),
+		mcp.WithIdempotentHintAnnotation(false),
+		mcp.WithInputSchema[executeReq](),
+	)
+}
+
 func execute(st *store.Store) mcp.TypedToolHandlerFunc[executeReq] {
-	return func(ctx context.Context, _ mcp.CallToolRequest, args executeReq) (*mcp.CallToolResult, error) {
+	return func(ctx context.Context, _ mcp.CallToolRequest, req executeReq) (*mcp.CallToolResult, error) {
 		// Tool registration and this check gate writes independently.
-		category, err := validateSQL(ctx, toolExecute, args.SQL)
-		if err != nil {
+		if category, err := validateSQL(ctx, toolExecute, req.SQL); err != nil {
 			return invalidInput(ctx, category, err), nil
 		}
-		affected, lastID, err := st.Exec(ctx, args.SQL)
+		affected, lastID, err := st.Exec(ctx, req.SQL)
 		if err != nil {
 			return dbError(ctx, err), nil
 		}

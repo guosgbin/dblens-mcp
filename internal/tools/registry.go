@@ -9,6 +9,13 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
+var readOnlyToolAnnotation = mcp.ToolAnnotation{
+	ReadOnlyHint:    mcp.ToBoolPtr(true),
+	DestructiveHint: mcp.ToBoolPtr(false),
+	IdempotentHint:  mcp.ToBoolPtr(true),
+	OpenWorldHint:   mcp.ToBoolPtr(true),
+}
+
 // defaultTools returns the read-only tool core, which is always enabled; the
 // write and explain_analyze switches add their tools on top of it.
 func defaultTools() []string {
@@ -33,41 +40,17 @@ func Register(s *server.MCPServer, cfg *config.Config, st *store.Store) {
 	for _, name := range enabledTools(cfg) {
 		switch name {
 		case toolListTables:
-			s.AddTool(mcp.NewTool(string(toolListTables),
-				mcp.WithDescription("List table names in the configured database; supports keyset pagination"),
-				mcp.WithInputSchema[listTablesReq](),
-			), newTypedToolHandler(listTables(st)))
+			s.AddTool(newListTablesTool(), newTypedToolHandler(listTables(st)))
 		case toolDescribeTable:
-			s.AddTool(mcp.NewTool(string(toolDescribeTable),
-				mcp.WithDescription("Show columns and indexes for the specified table"),
-				mcp.WithInputSchema[describeTableReq](),
-			), newTypedToolHandler(describeTable(st)))
+			s.AddTool(newDescribeTableTool(), newTypedToolHandler(describeTable(st)))
 		case toolQuery:
-			s.AddTool(mcp.NewTool(string(toolQuery),
-				mcp.WithDescription("Run a read-only SQL query"),
-				mcp.WithInputSchema[queryReq](),
-			), newTypedToolHandler(query(st)))
+			s.AddTool(newQueryTool(), newTypedToolHandler(query(st, cfg.Limits.MaxCellChars, cfg.Limits.MaxResultBytes)))
 		case toolExecute:
-			s.AddTool(mcp.NewTool(string(toolExecute),
-				mcp.WithDescription("Run write SQL; available only when writes are enabled in the user config"),
-				mcp.WithInputSchema[executeReq](),
-			), newTypedToolHandler(execute(st)))
+			s.AddTool(newExecuteTool(), newTypedToolHandler(execute(st)))
 		case toolExplain:
-			s.AddTool(mcp.NewTool(string(toolExplain),
-				mcp.WithDescription("Run EXPLAIN ANALYZE on a read-only SQL query; the query is actually executed"),
-				mcp.WithInputSchema[explainReq](),
-			), newTypedToolHandler(explain(st)))
+			s.AddTool(newExplainTool(), newTypedToolHandler(explain(st)))
 		}
 	}
-}
-
-// RegisteredTools takes a copy at listener startup, without retaining handlers or a config.
-func RegisteredTools(s *server.MCPServer) map[string]bool {
-	names := make(map[string]bool)
-	for name := range s.ListTools() {
-		names[name] = true
-	}
-	return names
 }
 
 // newTypedToolHandler binds arguments exactly once. A failed binding supplies no SQL intent.

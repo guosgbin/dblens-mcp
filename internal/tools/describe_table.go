@@ -36,19 +36,27 @@ var indexQuery = "SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME " +
 	"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? " +
 	"ORDER BY INDEX_NAME, SEQ_IN_INDEX"
 
+func newDescribeTableTool() mcp.Tool {
+	return mcp.NewTool(string(toolDescribeTable),
+		mcp.WithDescription("Show columns and indexes for a table. Safe to repeat."),
+		mcp.WithToolAnnotation(readOnlyToolAnnotation),
+		mcp.WithInputSchema[describeTableReq](),
+	)
+}
+
 func describeTable(st *store.Store) mcp.TypedToolHandlerFunc[describeTableReq] {
-	return func(ctx context.Context, _ mcp.CallToolRequest, args describeTableReq) (*mcp.CallToolResult, error) {
-		if args.Table == "" {
+	return func(ctx context.Context, _ mcp.CallToolRequest, req describeTableReq) (*mcp.CallToolResult, error) {
+		if req.Table == "" {
 			return invalidInput(ctx, "invalid_input", errors.New("table is required")), nil
 		}
-		if !sqlguard.ValidTableName(args.Table) {
-			return invalidInput(ctx, "invalid_input", fmt.Errorf("invalid table name: %q", args.Table)), nil
+		if !sqlguard.ValidTableName(req.Table) {
+			return invalidInput(ctx, "invalid_input", fmt.Errorf("invalid table name: %q", req.Table)), nil
 		}
-		rows, _, err := st.ReadQueryWithLimit(ctx, metadataRowLimit, "DESCRIBE `"+args.Table+"`")
+		rows, _, err := st.ReadQueryWithLimit(ctx, metadataRowLimit, "DESCRIBE `"+req.Table+"`")
 		if err != nil {
 			return dbError(ctx, err), nil
 		}
-		indexRows, _, err := st.ReadQueryWithLimit(ctx, metadataRowLimit, indexQuery, args.Table)
+		indexRows, _, err := st.ReadQueryWithLimit(ctx, metadataRowLimit, indexQuery, req.Table)
 		if err != nil {
 			return dbError(ctx, err), nil
 		}

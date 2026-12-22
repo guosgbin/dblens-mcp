@@ -15,14 +15,21 @@ type explainResp struct {
 	Plan []map[string]any `json:"plan"`
 }
 
+func newExplainTool() mcp.Tool {
+	return mcp.NewTool(string(toolExplain),
+		mcp.WithDescription("Run EXPLAIN ANALYZE on a read-only query. The query is actually executed; use query with ordinary EXPLAIN for estimates."),
+		mcp.WithToolAnnotation(readOnlyToolAnnotation),
+		mcp.WithInputSchema[explainReq](),
+	)
+}
+
 func explain(st *store.Store) mcp.TypedToolHandlerFunc[explainReq] {
-	return func(ctx context.Context, _ mcp.CallToolRequest, args explainReq) (*mcp.CallToolResult, error) {
-		category, err := validateSQL(ctx, toolExplain, args.SQL)
-		if err != nil {
+	return func(ctx context.Context, _ mcp.CallToolRequest, req explainReq) (*mcp.CallToolResult, error) {
+		if category, err := validateSQL(ctx, toolExplain, req.SQL); err != nil {
 			return invalidInput(ctx, category, err), nil
 		}
 		// ANALYZE executes the statement, so validation above restricts input to read-only SQL.
-		rows, _, err := st.ReadQueryWithLimit(ctx, metadataRowLimit, "EXPLAIN ANALYZE "+args.SQL)
+		rows, _, err := st.ReadQueryWithLimit(ctx, metadataRowLimit, "EXPLAIN ANALYZE "+req.SQL)
 		if err != nil {
 			return dbError(ctx, err), nil
 		}

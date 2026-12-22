@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"sync/atomic"
 	"testing"
@@ -55,7 +56,7 @@ func replayStdio(t *testing.T, listen func(context.Context, *server.MCPServer, i
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT 1 AS n").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
 	mock.ExpectCommit()
-	s := NewServer(&config.Config{}, &store.Store{DB: db, MaxRows: 10, Timeout: time.Second}, "fixture", nil)
+	s := NewServer(legacyConfig(t), &store.Store{DB: db, MaxRows: 10, Timeout: time.Second}, "fixture", nil)
 	var initialized atomic.Int32
 	s.AddNotificationHandler("notifications/initialized", func(context.Context, mcp.JSONRPCNotification) {
 		initialized.Add(1)
@@ -208,4 +209,23 @@ func checkStdioReplies(t *testing.T, replies map[string][]fixtureReply) {
 	if ping := replies["6"][0]; string(ping.Result) != "{}" {
 		t.Errorf("unexpected final ping: result=%s error=%s", ping.Result, ping.Error)
 	}
+}
+
+// Load real defaults without any v0.3 settings or access to the user's config.
+func legacyConfig(t testing.TB) *config.Config {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "fixture.toml")
+	if err := os.WriteFile(path, []byte(`[source]
+host = "localhost"
+database = "fixture"
+[audit]
+dir = "logs"
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
 }

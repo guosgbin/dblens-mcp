@@ -19,7 +19,6 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/guosgbin/dblens-mcp/internal/audit"
-	"github.com/guosgbin/dblens-mcp/internal/config"
 	"github.com/guosgbin/dblens-mcp/internal/store"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -28,7 +27,7 @@ import (
 
 // TestAuditContract drives one full stdio session through the SDK transport and
 // pins the audit scope: every call that reaches the tool handler yields exactly
-// one v1 record; calls rejected before the handler (unknown tool, disabled tool,
+// one v2 record; calls rejected before the handler (unknown tool, disabled tool,
 // bad request id) yield none.
 type expected struct {
 	tool, operation, code string
@@ -42,7 +41,7 @@ func TestAuditContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	cfg := &config.Config{}
+	cfg := legacyConfig(t)
 	cfg.Capabilities.Write = true
 	cfg.Capabilities.ExplainAnalyze = true
 	st := &store.Store{DB: db, MaxRows: 1000, Timeout: time.Second}
@@ -64,7 +63,6 @@ func TestAuditContract(t *testing.T) {
 	})
 
 	w := openAuditWire(t, s, rec)
-	defer w.close(t)
 
 	w.send(t, initializeFrame(1, "contract"))
 	if reply := w.read(t); reply.Result == nil {
@@ -125,13 +123,19 @@ func TestAuditContract(t *testing.T) {
 	const affected int64 = 1<<54 + 1
 	mock.ExpectExec("UPDATE t SET n=1").WillReturnResult(sqlmock.NewResult(0, affected))
 	call("execute", `{"sql":"UPDATE t SET n=1"}`, expected{"execute", "UPDATE", "", affected, nil})
+	checkText := func(r fixtureReply, want string) {
+		t.Helper()
+		if got := toolText(t, r, false); got != want {
+			t.Errorf("got %s; want %s", got, want)
+		}
+	}
 	read("EXPLAIN ANALYZE SELECT 1", sqlmock.NewRows([]string{"plan"}).AddRow("fixture"))
-	call("explain", `{"sql":"SELECT 1"}`, expected{"explain", "EXPLAIN_ANALYZE", "", 1, nil})
-	read("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME > ? ORDER BY TABLE_NAME LIMIT ?", sqlmock.NewRows([]string{"TABLE_NAME"}).AddRow("a"), "", 2)
-	call("list_tables", `{"limit":1}`, expected{"list_tables", "", "", 1, nil})
+	checkText(call("explain", `{"sql":"SELECT 1"}`, expected{"explain", "EXPLAIN_ANALYZE", "", 1, nil}), `{"plan":[{"plan":"fixture"}]}`)
+	read("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME > ? ORDER BY TABLE_NAME LIMIT ?", sqlmock.NewRows([]string{"TABLE_NAME"}).AddRow("a").AddRow("b"), "", 2)
+	checkText(call("list_tables", `{"limit":1}`, expected{"list_tables", "", "", 1, nil}), `{"tables":["a"],"next_cursor":"a","has_more":true}`)
 	read("DESCRIBE `t`", sqlmock.NewRows([]string{"Field"}).AddRow("n"))
 	read("SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY INDEX_NAME, SEQ_IN_INDEX", sqlmock.NewRows([]string{"INDEX_NAME", "COLUMN_NAME", "NON_UNIQUE"}).AddRow("i", "n", 0), "t")
-	call("describe_table", `{"table":"t"}`, expected{"describe_table", "", "", 1, nil})
+	checkText(call("describe_table", `{"table":"t"}`, expected{"describe_table", "", "", 1, nil}), `{"columns":[{"Field":"n"}],"indexes":[{"name":"i","unique":true,"columns":["n"]}]}`)
 
 	// Policy rejections keep their operation labels.
 	for _, tc := range []struct{ sql, operation string }{
@@ -181,12 +185,12 @@ func TestAuditContract(t *testing.T) {
 	}
 
 	// Result encoding failure.
-	read("SELECT 3", sqlmock.NewRows([]string{"n"}).AddRow(math.NaN()))
+	mock.ExpectBegin()
+	mock.ExpectQuery("SELECT 3").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(math.NaN()))
+	mock.ExpectRollback()
 	call("query", `{"sql":"SELECT 3"}`, expected{"query", "SELECT", "internal_error", 0, nil})
 
-	// Cancelled while processing: a string request id so the SDK's in-flight
-	// cancellation matches (integer ids are a known mcp-go v1.10.0 gap), and a
-	// delayed query so the cancel lands while the call is in flight.
+	// TestStdioCancellation covers both numeric and string IDs with a barrier.
 	want = append(want, expected{"query", "SELECT", "cancelled", 0, nil})
 	// The context is cancelled in middleware, so BeginTx fails before any
 	// driver activity; there are no mock expectations for this call.
@@ -208,7 +212,7 @@ func TestAuditContract(t *testing.T) {
 
 	// Disabled tool: error response, still no audit record.
 	rec2, dir2 := testAuditDir(t)
-	s2 := NewServer(&config.Config{}, st, "contract2", rec2)
+	s2 := NewServer(legacyConfig(t), st, "contract2", rec2)
 	w2 := openAuditWire(t, s2, rec2)
 	w2.send(t, initializeFrame(1, "contract2"))
 	if reply := w2.read(t); reply.Result == nil {
@@ -341,7 +345,7 @@ func assertAuditFile(t *testing.T, dir string, want []expected) {
 	t.Helper()
 	compiler := jsonschema.NewCompiler()
 	compiler.AssertFormat()
-	schema, err := compiler.Compile("../audit/testdata/audit-v1.schema.json")
+	schema, err := compiler.Compile("../audit/testdata/audit-v2.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +379,7 @@ func optionalAuditField(row map[string]any, key string, value any, present bool)
 // audit record, and the client still receives the SDK's internal panic error.
 func TestAuditPanic(t *testing.T) {
 	rec, dir := testAuditDir(t)
-	s := NewServer(&config.Config{}, &store.Store{MaxRows: 10, Timeout: time.Second}, "panic", rec)
+	s := NewServer(legacyConfig(t), &store.Store{MaxRows: 10, Timeout: time.Second}, "panic", rec)
 	s.AddTool(mcp.NewTool("query"), func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		panic("fixture panic")
 	})
@@ -392,4 +396,16 @@ func TestAuditPanic(t *testing.T) {
 	w.close(t)
 	rec.Close()
 	assertAuditFile(t, dir, []expected{{"query", "SELECT", "internal_error", 0, nil}})
+}
+
+func toolText(t testing.TB, reply fixtureReply, failed bool) string {
+	t.Helper()
+	var result struct {
+		IsError bool
+		Content []mcp.TextContent
+	}
+	if err := json.Unmarshal(reply.Result, &result); err != nil || result.IsError != failed || len(result.Content) != 1 || result.Content[0].Type != "text" {
+		t.Fatalf("unexpected tool reply: result=%s error=%s", reply.Result, reply.Error)
+	}
+	return result.Content[0].Text
 }

@@ -20,6 +20,14 @@ type listTablesResp struct {
 	HasMore    bool     `json:"has_more"`
 }
 
+func newListTablesTool() mcp.Tool {
+	return mcp.NewTool(string(toolListTables),
+		mcp.WithDescription("List table names. Use next_cursor as after; limit is capped by limits.max_rows."),
+		mcp.WithToolAnnotation(readOnlyToolAnnotation),
+		mcp.WithInputSchema[listTablesReq](),
+	)
+}
+
 func listTables(st *store.Store) mcp.TypedToolHandlerFunc[listTablesReq] {
 	return func(ctx context.Context, _ mcp.CallToolRequest, req listTablesReq) (*mcp.CallToolResult, error) {
 		if req.Limit == 0 {
