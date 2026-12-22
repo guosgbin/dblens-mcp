@@ -34,7 +34,7 @@ password = "${TEST_DB_PASSWORD}"
 	if cfg.Source.Password != "s3cret" {
 		t.Fatalf("env interpolation failed: %q", cfg.Source.Password)
 	}
-	if cfg.Limits.MaxRows != 1000 || cfg.Limits.QueryTimeout != "10s" || cfg.Limits.PoolMaxConnections != 10 {
+	if cfg.Limits.MaxRows != 1000 || cfg.Limits.QueryTimeout != "10s" || cfg.Limits.PoolMaxConnections != 10 || cfg.Limits.MaxCellChars != 1000 || cfg.Limits.MaxResultBytes != 262144 {
 		t.Fatalf("wrong defaults: %+v", cfg.Limits)
 	}
 	if cfg.Capabilities.Write || cfg.Capabilities.ExplainAnalyze {
@@ -147,6 +147,31 @@ func TestValidSource(t *testing.T) {
 	for _, s := range []string{"", "a b", "bad+name", "café", strings.Repeat("x", 65)} {
 		if validSource(s) {
 			t.Errorf("validSource(%q) = true, want false", s)
+		}
+	}
+}
+
+func TestResultLimits(t *testing.T) {
+	const base = "[source]\nhost='localhost'\ndatabase='fixture'\n[limits]\n"
+	for _, body := range []string{"max_cell_chars=0\nmax_result_bytes=1024", "max_cell_chars=100000\nmax_result_bytes=16777216"} {
+		if _, err := Load(writeConfig(t, base+body)); err != nil {
+			t.Error(body, err)
+		}
+	}
+	for key, values := range map[string][]string{"max_cell_chars": {"-1", "100001"}, "max_result_bytes": {"0", "1023", "16777217"}} {
+		for _, v := range values {
+			_, err := Load(writeConfig(t, base+key+"="+v))
+			if err == nil || !strings.Contains(err.Error(), "limits."+key) {
+				t.Errorf("%s=%s: %v", key, v, err)
+			}
+		}
+	}
+	for key, values := range map[string][]string{"max_cell_chars": {"true", "'SECRET'", "1.5"}, "max_result_bytes": {"'SECRET'", "[]"}} {
+		for _, v := range values {
+			_, err := Load(writeConfig(t, base+key+"="+v))
+			if err == nil || strings.Contains(err.Error(), "SECRET") {
+				t.Errorf("%s=%s: %v", key, v, err)
+			}
 		}
 	}
 }

@@ -43,9 +43,18 @@ func Load(path string) (*Config, error) {
 
 func defaultConfig() Config {
 	return Config{
-		Source:       Source{Name: "unknown"},
-		Audit:        Audit{Dir: defaultAuditDir(), RetentionDays: 30},
-		Limits:       Limits{QueryTimeout: "10s", MaxRows: 1000, PoolMaxConnections: 10},
+		Source: Source{Name: "unknown"},
+		Audit: Audit{
+			Dir:           defaultAuditDir(),
+			RetentionDays: 30,
+		},
+		Limits: Limits{
+			MaxCellChars:       1000,
+			MaxResultBytes:     256 << 10,
+			QueryTimeout:       "10s",
+			MaxRows:            1000,
+			PoolMaxConnections: 10,
+		},
 		Capabilities: Capabilities{},
 	}
 }
@@ -95,7 +104,18 @@ func validSource(s string) bool {
 }
 
 // Validation fails closed: an invalid config must never enable writes implicitly.
+var (
+	errCellLimit = errors.New("limits.max_cell_chars must be an integer between 0 and 100000")
+	errByteLimit = errors.New("limits.max_result_bytes must be an integer between 1024 and 16777216")
+)
+
 func validate(cfg *Config) error {
+	if cfg.Limits.MaxCellChars < 0 || cfg.Limits.MaxCellChars > 100000 {
+		return errCellLimit
+	}
+	if cfg.Limits.MaxResultBytes < 1024 || cfg.Limits.MaxResultBytes > 16<<20 {
+		return errByteLimit
+	}
 	if !validSource(cfg.Source.Name) {
 		return errors.New("source.name must be 1-64 ASCII letters, digits, underscores, dots or hyphens")
 	}

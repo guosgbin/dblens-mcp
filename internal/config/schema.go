@@ -35,6 +35,8 @@ type SSHConfig struct {
 }
 
 type Limits struct {
+	MaxCellChars       int    `toml:"max_cell_chars"`
+	MaxResultBytes     int    `toml:"max_result_bytes"`
 	QueryTimeout       string `toml:"query_timeout"`
 	MaxRows            int    `toml:"max_rows"`
 	PoolMaxConnections int    `toml:"pool_max_connections"`
