@@ -15,7 +15,8 @@ func invalidInput(ctx context.Context, category string, err error) *mcp.CallTool
 }
 
 func dbError(ctx context.Context, err error) *mcp.CallToolResult {
-	return errorResult(category(err), err)
+	code, message := databaseDiagnostic(err)
+	return mcp.NewToolResultError("[" + code + "] " + message)
 }
 
 func reply(ctx context.Context, value any, rows int64, truncated bool) *mcp.CallToolResult {
