@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -73,5 +74,45 @@ func TestReadQueryReturnsDatabaseError(t *testing.T) {
 	_, _, err = store.ReadQuery(context.Background(), "SELECT 1")
 	if err == nil {
 		t.Fatal("expected a timeout error")
+	}
+}
+
+func TestReadQueryTransaction(t *testing.T) {
+	failure := errors.New("fixture failure")
+	for _, step := range []string{"exact", "extra", "iteration", "commit"} {
+		t.Run(step, func(t *testing.T) {
+			db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			rows := sqlmock.NewRows([]string{"val"}).AddRow([]byte("z")).AddRow([]byte("a"))
+			if step == "extra" || step == "iteration" {
+				rows.AddRow("extra")
+			}
+			mock.ExpectBegin()
+			mock.ExpectQuery("SELECT val FROM t").WillReturnRows(rows).RowsWillBeClosed()
+			switch step {
+			case "iteration":
+				rows.RowError(2, failure)
+				mock.ExpectRollback()
+			case "commit":
+				mock.ExpectCommit().WillReturnError(failure)
+			default:
+				mock.ExpectCommit()
+			}
+			st := Store{DB: db, MaxRows: 2, Timeout: time.Second}
+			got, truncated, err := st.ReadQuery(t.Context(), "SELECT val FROM t")
+			if step == "iteration" || step == "commit" {
+				if !errors.Is(err, failure) || got != nil || truncated {
+					t.Fatalf("partial result: %v %v %v", got, truncated, err)
+				}
+			} else if err != nil || len(got) != 2 || got[0]["val"] != "z" || got[1]["val"] != "a" || truncated != (step == "extra") {
+				t.Fatalf("%v %v %v", got, truncated, err)
+			}
+			if err := mock.ExpectationsWereMet(); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

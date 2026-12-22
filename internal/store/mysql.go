@@ -36,7 +36,11 @@ func Open(cfg *config.Config, dial DialFunc) (*Store, error) {
 	sdb := sql.OpenDB(connector)
 	sdb.SetMaxOpenConns(cfg.Limits.PoolMaxConnections)
 	timeout, _ := time.ParseDuration(cfg.Limits.QueryTimeout)
-	return &Store{DB: sdb, MaxRows: cfg.Limits.MaxRows, Timeout: timeout}, nil
+	return &Store{
+		DB:      sdb,
+		MaxRows: cfg.Limits.MaxRows,
+		Timeout: timeout,
+	}, nil
 }
 
 func (s *Store) Close() error {
@@ -50,28 +54,62 @@ func (s *Store) ReadQuery(ctx context.Context, query string) ([]map[string]any, 
 // ReadQueryWithLimit runs a read-only query with bound arguments and an explicit row limit;
 // the context drives the timeout and works with SSH tunnels.
 func (s *Store) ReadQueryWithLimit(ctx context.Context, limit int, query string, args ...any) ([]map[string]any, bool, error) {
+	result := make([]map[string]any, 0)
+	truncated, err := s.ReadRows(ctx, limit, query, func(cols []Column, values []any) (bool, error) {
+		row := make(map[string]any, len(cols))
+		for i, c := range cols {
+			row[c.Name] = values[i]
+		}
+		result = append(result, row)
+		return true, nil
+	}, args...)
+	if err != nil {
+		return nil, false, err
+	}
+	return result, truncated, nil
+}
+
+// Column describes one result column in original order, with a unique JSON key.
+type Column struct {
+	Name string
+	Text bool
+}
+
+// ReadRows lends each row to consume until it returns. Returning false stops
+// consumption without probing another row. The result flag only reports a
+// confirmed extra row beyond limit, not a stop requested by consume.
+func (s *Store) ReadRows(ctx context.Context, limit int, query string,
+	consume func([]Column, []any) (bool, error), args ...any) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
 	defer tx.Rollback()
 
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
-	result, truncated, err := scanRows(rows, limit)
-	rows.Close()
+	truncated, err := scanRows(rows, limit, consume)
+	// Close before Commit, and keep its own error even if scanning failed.
+	closeErr := rows.Close()
 	if err != nil {
-		return nil, false, err
+		return false, err
+	}
+	if closeErr != nil {
+		return false, closeErr
+	}
+	// A clean scan still loses if the context was cancelled.
+	if err := ctx.Err(); err != nil {
+		return false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, false, err
+		return false, err
 	}
-	return result, truncated, nil
+	return truncated, nil
 }
 
 func (s *Store) Exec(ctx context.Context, query string) (int64, int64, error) {
@@ -87,36 +125,49 @@ func (s *Store) Exec(ctx context.Context, query string) (int64, int64, error) {
 	return affected, lastID, nil
 }
 
-func scanRows(rows *sql.Rows, maxRows int) ([]map[string]any, bool, error) {
-	columns, err := rows.Columns()
+func scanRows(rows *sql.Rows, limit int, consume func([]Column, []any) (bool, error)) (bool, error) {
+	types, err := rows.ColumnTypes()
 	if err != nil {
-		return nil, false, err
+		return false, err
 	}
-	result := make([]map[string]any, 0)
-	for rows.Next() {
-		// Stop at the limit so one result set cannot grow memory without bound.
-		if len(result) >= maxRows {
-			return result, true, nil
+	// Minimal column view used by the consumer; text columns get truncated later.
+	cols := make([]Column, len(types))
+	// Names already assigned, so duplicate column names stay distinct.
+	taken := make(map[string]struct{}, len(types))
+	// Scan writes through dest into values; both are reused per row, so consume must not retain them.
+	values := make([]any, len(types))
+	dest := make([]any, len(types))
+
+	for i, col := range types {
+		name := uniqueName(taken, col.Name())
+		taken[name] = struct{}{}
+		cols[i].Name = name
+		switch col.DatabaseTypeName() {
+		case "CHAR", "VARCHAR", "TEXT", "TINYTEXT", "MEDIUMTEXT", "LONGTEXT", "ENUM", "SET", "JSON":
+			cols[i].Text = true
 		}
-		values := make([]any, len(columns))
-		pointers := make([]any, len(columns))
-		for i := range values {
-			pointers[i] = &values[i]
-		}
-		if err := rows.Scan(pointers...); err != nil {
-			return nil, false, err
-		}
-		row := make(map[string]any, len(columns))
-		used := make(map[string]struct{}, len(columns))
-		for i, name := range columns {
-			// Duplicate column names would overwrite each other in a JSON object.
-			key := uniqueName(used, name)
-			used[key] = struct{}{}
-			row[key] = normalize(values[i])
-		}
-		result = append(result, row)
+		dest[i] = &values[i]
 	}
-	return result, false, rows.Err()
+
+	for n := 0; rows.Next(); n++ {
+		if n >= limit {
+			return true, rows.Err()
+		}
+		if err := rows.Scan(dest...); err != nil {
+			return false, err
+		}
+		for i, v := range values {
+			values[i] = normalize(v)
+		}
+		more, err := consume(cols, values)
+		if err != nil {
+			return false, err
+		}
+		if !more {
+			break
+		}
+	}
+	return false, rows.Err()
 }
 
 func normalize(v any) any {
