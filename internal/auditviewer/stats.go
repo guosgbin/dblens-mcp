@@ -32,18 +32,21 @@ type toolStat struct {
 }
 
 type summaryStatistics struct {
-	Total          int           `json:"total"`
-	Errors         int           `json:"errors"`
-	SuccessRate    float64       `json:"successRate"`
-	AvgDurationMS  float64       `json:"avgMs"`
-	P95DurationMS  float64       `json:"p95Ms"`
-	TimeBuckets    []timeBucket  `json:"TimeBuckets"`
-	DurationCounts []countBucket `json:"DurationBuckets"`
-	ToolStats      []toolStat    `json:"ToolStats"`
-	ErrorCounts    []countBucket `json:"ErrorCounts"`
-	ClientCounts   []countBucket `json:"ClientCounts"`
-	SourceCounts   []countBucket `json:"SourceCounts"`
-	RunCounts      []countBucket `json:"RunCounts"`
+	Queries          int           `json:"queries"`
+	ResponseBytes    int64         `json:"responseBytes"`
+	TruncatedQueries int           `json:"truncatedQueries"`
+	Total            int           `json:"total"`
+	Errors           int           `json:"errors"`
+	SuccessRate      float64       `json:"successRate"`
+	AvgDurationMS    float64       `json:"avgMs"`
+	P95DurationMS    float64       `json:"p95Ms"`
+	TimeBuckets      []timeBucket  `json:"TimeBuckets"`
+	DurationCounts   []countBucket `json:"DurationBuckets"`
+	ToolStats        []toolStat    `json:"ToolStats"`
+	ErrorCounts      []countBucket `json:"ErrorCounts"`
+	ClientCounts     []countBucket `json:"ClientCounts"`
+	SourceCounts     []countBucket `json:"SourceCounts"`
+	RunCounts        []countBucket `json:"RunCounts"`
 }
 
 func buildSummary(events []audit.Event) summaryStatistics {
@@ -68,6 +71,12 @@ func buildSummary(events []audit.Event) summaryStatistics {
 		total += d
 		if !e.OK {
 			s.Errors++
+		} else if e.V == 2 && e.Tool == "query" {
+			s.Queries++
+			s.ResponseBytes += int64(e.ResponseBytes)
+			if *e.Truncated {
+				s.TruncatedQueries++
+			}
 		}
 	}
 	s.AvgDurationMS = total / float64(len(events))

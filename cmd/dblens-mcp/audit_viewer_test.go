@@ -1,4 +1,4 @@
-package main
+package dblensmcp
 
 import (
 	"bytes"
@@ -15,7 +15,7 @@ func TestAuditViewerSubcommandBypassesConfig(t *testing.T) {
 	dir := t.TempDir()
 	output := filepath.Join(t.TempDir(), "report.html")
 
-	code := run([]string{"audit-viewer", "-dir", dir, "-output", output, "-open=false"})
+	code := Run([]string{"audit-viewer", "-dir", dir, "-output", output, "-open=false"}, "test")
 	if code != exitOK {
 		t.Fatalf("audit-viewer returned %d, want %d", code, exitOK)
 	}
@@ -27,7 +27,7 @@ func TestAuditViewerSubcommandBypassesConfig(t *testing.T) {
 // Run the real entry point in a child so the test harness doesn't share its streams.
 func TestAuditViewerCLI(t *testing.T) {
 	if os.Getenv("DBLENS_TEST_VIEWER_CLI") == "1" {
-		os.Exit(run(flag.Args()))
+		os.Exit(Run(flag.Args(), "test"))
 	}
 
 	dir := t.TempDir()
@@ -85,7 +85,7 @@ func TestAuditViewerCLI(t *testing.T) {
 }
 
 func TestAuditViewerEmbedLimits(t *testing.T) {
-	const event = `{"v":1,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`
+	const event = `{"v":2,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`
 	const fit = (1 << 20) / len(event)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "events.jsonl"), bytes.Repeat([]byte(event+"\n"), fit+1), 0o600); err != nil {
@@ -102,7 +102,7 @@ func TestAuditViewerEmbedLimits(t *testing.T) {
 	} {
 		t.Run(tc.limit, func(t *testing.T) {
 			output := filepath.Join(t.TempDir(), "report.html")
-			if code := run([]string{"audit-viewer", "-dir", dir, "-output", output, "-open=false", tc.limit}); code != exitOK {
+			if code := Run([]string{"audit-viewer", "-dir", dir, "-output", output, "-open=false", tc.limit}, "test"); code != exitOK {
 				t.Fatalf("audit-viewer returned %d", code)
 			}
 			html, err := os.ReadFile(output)
@@ -116,5 +116,44 @@ func TestAuditViewerEmbedLimits(t *testing.T) {
 				t.Error("summary must include all events regardless of the detail cap")
 			}
 		})
+	}
+}
+
+func TestAuditVersionCLI(t *testing.T) {
+	for _, onlyOld := range []bool{true, false} {
+		dir := t.TempDir()
+		data, err := os.ReadFile("../../internal/audit/testdata/mixed.jsonl")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if onlyOld {
+			data = []byte("{\"v\":1}\nbad\n")
+		}
+		path := filepath.Join(dir, "report.html")
+		if err := os.WriteFile(path, []byte("keep"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "test.jsonl"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestAuditViewerCLI$", "--", "audit-viewer", "-dir", dir, "-output", path, "-open=false")
+		cmd.Env = append(os.Environ(), "DBLENS_TEST_VIEWER_CLI=1")
+		var diag bytes.Buffer
+		cmd.Stderr = &diag
+		out, err := cmd.Output()
+		if !strings.Contains(diag.String(), "v1: 1") || !strings.Contains(diag.String(), "v0.2.0") || !strings.Contains(diag.String(), "v2") {
+			t.Errorf("missing version guidance: %s", &diag)
+		}
+		html, readErr := os.ReadFile(path)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if onlyOld {
+			if cmd.ProcessState.ExitCode() != 1 || len(out) != 0 || string(html) != "keep" {
+				t.Errorf("overwrote report or wrong exit: %v, %s", err, out)
+			}
+		} else if err != nil || string(out) != path+"\n" || !bytes.Contains(html, []byte("v1: 1")) {
+			t.Errorf("mixed: %s %v", out, err)
+		}
 	}
 }

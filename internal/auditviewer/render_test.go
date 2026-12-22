@@ -198,3 +198,11 @@ func TestRenderHTMLScriptData(t *testing.T) {
 		t.Fatal("version failed to round-trip safely through HTML and JSON")
 	}
 }
+
+func TestResultDetailsMarkup(t *testing.T) {
+	for _, id := range []string{"drawer-size", "drawer-reasons", "drawer-cell-count", "menu-truncated"} {
+		if !strings.Contains(templateHTML, `id="`+id+`"`) {
+			t.Errorf("missing %s", id)
+		}
+	}
+}

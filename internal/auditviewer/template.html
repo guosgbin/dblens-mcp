@@ -327,6 +327,16 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
           </div>
 
+          <div class="relative" data-dropdown="truncated">
+            <button type="button" onclick="toggleDropdown(&#39;truncated&#39;)" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
+              <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Truncated:</span>
+              <span id="label-truncated" class="font-medium" data-design-text-token="label-md">All</span>
+              <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">expand_more</span>
+            </button>
+            <div id="menu-truncated" hidden class="w-36 rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant shadow-lg z-30 py-xs">
+            </div>
+          </div>
+
           <div class="relative" data-dropdown="error">
             <button type="button" onclick="toggleDropdown(&#39;error&#39;)" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change ease-state-change">
               <span class="text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Error:</span>
@@ -430,6 +440,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </button>
         </div>
 
+        {{if .VersionWarning}}
+        <p id="version-warning" role="status" class="px-md py-sm text-body-sm text-light-error dark:text-dark-error">{{.VersionWarning}}</p>
+        {{end}}
         {{if .TruncatedDetails}}
         <p class="w-full font-body text-body-sm" role="note">Partial details: {{len .EmbeddedEvents}} of {{.TotalEvents}} events embedded. The table and filtered statistics use only these events. Unfiltered statistics cover the full log.</p>
         {{end}}
@@ -491,6 +504,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                       <span id="sort-rows" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
                     </button>
                   </th>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">Size</th>
                   <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
                     <button type="button" onclick="sortBy(&#39;duration_ms&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
                       <span data-design-text-token="label-sm">Duration</span>
@@ -762,6 +776,21 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </article>
         </section>
 
+        <section aria-label="Successful query results" class="grid grid-cols-1 sm:grid-cols-3 gap-md items-stretch">
+          <article class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-sm">
+            <h3 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Total query response size</h3>
+            <span id="stat-kpi-size" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums">—</span>
+          </article>
+          <article class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-sm">
+            <h3 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Average query response size</h3>
+            <span id="stat-kpi-mean-size" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums">—</span>
+          </article>
+          <article class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-sm">
+            <h3 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Truncated queries</h3>
+            <span id="stat-kpi-truncation" class="font-kpi text-kpi-value text-light-on-surface dark:text-dark-on-surface tabular-nums">—</span>
+          </article>
+        </section>
+
         <!-- Statistics Main Grid -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-lg items-stretch">
 
@@ -964,6 +993,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <dd><span id="drawer-duration" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">2</span></dd>
             <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">truncated</dt>
             <dd><span id="drawer-truncated" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">false</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Size</dt>
+            <dd><span id="drawer-size" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">—</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Reasons</dt>
+            <dd><span id="drawer-reasons" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">—</span></dd>
+            <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Truncated cells</dt>
+            <dd><span id="drawer-cell-count" class="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">—</span></dd>
             <dt class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">error</dt>
             <dd><span id="drawer-error" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">-</span></dd>
           </dl>
@@ -993,6 +1028,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       activeTab: 'events',
       tool: 'All',
       status: 'All',
+      truncated: 'All',
       error: 'All',
       run: 'All',
       client: 'All',
@@ -1012,6 +1048,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     const BASELINE_STATS = {
       total: REPORT.TotalEvents,
+      queries: REPORT.Summary.queries,
+      responseBytes: REPORT.Summary.responseBytes,
+      truncatedQueries: REPORT.Summary.truncatedQueries,
       errors: REPORT.FailedEvents,
       avgMs: Number(REPORT.AvgDurationMS).toFixed(1),
       p95Ms: Number(REPORT.P95DurationMS).toFixed(1),
@@ -1040,6 +1079,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
     function populateFilterOptions() {
       var options = {
+        truncated: ['True', 'False'],
         tool: (REPORT.Summary.ToolStats || []).map(function (t) { return t.tool; }),
         error: (REPORT.Summary.ErrorCounts || []).map(function (e) { return e.label; }),
         run: (REPORT.Summary.RunCounts || []).map(function (e) { return e.label; }),
@@ -1555,7 +1595,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
 
     function clearFilters() {
-      ['tool', 'status', 'error', 'run', 'client'].forEach(function (key) {
+      ['tool', 'status', 'truncated', 'error', 'run', 'client'].forEach(function (key) {
         state[key] = 'All';
         var label = document.getElementById('label-' + key);
         if (label) label.textContent = 'All';
@@ -1673,7 +1713,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
 
     function hasActiveFilterNow() {
-      return state.tool !== 'All' || state.status !== 'All' || state.error !== 'All' || state.run !== 'All' || state.client !== 'All' || state.range !== 'All' || (document.getElementById('filter-search').value || '').trim() !== '';
+      return state.tool !== 'All' || state.status !== 'All' || state.truncated !== 'All' || state.error !== 'All' || state.run !== 'All' || state.client !== 'All' || state.range !== 'All' || (document.getElementById('filter-search').value || '').trim() !== '';
     }
 
     function applyFilters() {
@@ -1684,6 +1724,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           if (ts < state.bounds.start || ts > state.bounds.end) return false;
         }
         if (state.tool !== 'All' && row.tool !== state.tool) return false;
+        if (state.truncated !== 'All' &&
+            !(row.tool === 'query' && row.ok === true && row.truncated === (state.truncated === 'True'))) return false;
         if (state.status !== 'All') {
           const statusStr = row.ok ? 'OK' : 'FAIL';
           if (statusStr !== state.status) return false;
@@ -1753,7 +1795,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       const toolMap = Object.create(null);
       const errMap = new Map();
       const runMap = new Map();
+      let queries = 0, responseBytes = 0, truncatedQueries = 0;
       rows.forEach(r => {
+        if (r.tool === 'query' && r.ok) {
+          queries++;
+          responseBytes += r.response_bytes;
+          if (r.truncated) truncatedQueries++;
+        }
         if (!toolMap[r.tool]) toolMap[r.tool] = { tool: r.tool, calls: 0, ok: 0, durs: [], rows: 0, errors: 0 };
         const t = toolMap[r.tool];
         t.calls += 1;
@@ -1778,6 +1826,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       return {
         total,
         errors,
+        queries,
+        responseBytes,
+        truncatedQueries,
         avgMs: avg.toFixed(1),
         p95Ms: p95.toFixed(1),
         timeSeries,
@@ -1836,6 +1887,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       document.getElementById('stat-kpi-avg').textContent = data.avgMs;
       document.getElementById('stat-kpi-p95').textContent = data.p95Ms;
       document.getElementById('stat-kpi-errors').textContent = data.errors.toLocaleString();
+
+      document.getElementById('stat-kpi-size').textContent = data.queries ? formatBytes(data.responseBytes) : '—';
+      document.getElementById('stat-kpi-mean-size').textContent = data.queries ? formatBytes(data.responseBytes / data.queries) : '—';
+      document.getElementById('stat-kpi-truncation').textContent = data.queries
+        ? Number((100 * data.truncatedQueries / data.queries).toFixed(1)) + '%' : '—';
 
       // 1. Calls over time (SVG single-series line/area chart + Table view)
       const w = 680;
@@ -2109,6 +2165,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           }).join('');
     }
 
+    function formatBytes(bytes) {
+      if (bytes == null) return '—';
+      const unit = bytes >= 1048576 ? 2 : bytes >= 1024 ? 1 : 0;
+      return Number((bytes / (1024 ** unit)).toFixed(2)) + ' ' + ['B', 'KiB', 'MiB'][unit];
+    }
+
     function renderTable(rows) {
       const tbody = document.getElementById('audit-table-body');
       updatePaginationLabel();
@@ -2118,7 +2180,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       if (pageRows.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="10" class="px-md py-xl text-center">
+            <td colspan="11" class="px-md py-xl text-center">
               <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">${AUDIT_EVENTS.length ? 'No audit events match the active filters.' : 'No event details available.'}</span>
             </td>
           </tr>`;
@@ -2139,7 +2201,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                <span class="font-label text-label-sm" data-design-text-token="label-sm">FAIL</span>
              </span>`;
         const truncTag = row.truncated
-          ? `<span class="ml-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" title="Result truncated">trunc</span>`
+          ? `<span class="ml-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" title="Result truncated: ${esc(row.truncation_reasons.join(', '))}">trunc</span>`
           : '';
         const errClass = row.error && row.error !== '-'
           ? 'text-light-error dark:text-dark-error'
@@ -2147,7 +2209,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const errorText = row.error && row.error !== '-' ? esc(row.error) : '-';
 
         return `
-          <tr data-row-index="${start + idx}" class="${stripe} cursor-pointer hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+          <tr data-row-index="${start + idx}" tabindex="0" class="${stripe} cursor-pointer hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md" title="${esc(timestampHint(row.timestamp))}">${formatTime(Date.parse(row.timestamp))}</span></td>
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">${esc(row.run_id)}</span></td>
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">${esc(row.client)}</span></td>
@@ -2155,6 +2217,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.tool)}</span></td>
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${esc(row.operation || '-')}</span></td>
             <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.rows)}</span>${truncTag}</td>
+            <td class="px-sm py-sm whitespace-nowrap text-right font-mono text-mono-md tabular-nums">${formatBytes(row.response_bytes)}</td>
             <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.duration_ms)} ms</span></td>
             <td class="px-sm py-1.5 whitespace-nowrap">${statusBadge}</td>
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md ${errClass}" data-design-text-token="mono-md">${errorText}</span></td>
@@ -2162,6 +2225,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }).join('');
     }
 
+    document.getElementById('audit-table-body').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.target.click();
+      }
+    });
     document.getElementById('audit-table-body').addEventListener('click', function (e) {
       var tr = e.target.closest('[data-row-index]');
       if (tr) openDrawer(Number(tr.dataset.rowIndex));
@@ -2201,7 +2270,10 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
 
       document.getElementById('drawer-rows').textContent = row.rows;
       document.getElementById('drawer-duration').textContent = row.duration_ms;
-      document.getElementById('drawer-truncated').textContent = row.truncated ?? '-';
+      document.getElementById('drawer-truncated').textContent = row.truncated ?? '—';
+      document.getElementById('drawer-size').textContent = row.response_bytes == null ? '—' : row.response_bytes + ' B';
+      document.getElementById('drawer-reasons').textContent = row.truncation_reasons?.join(', ') || '—';
+      document.getElementById('drawer-cell-count').textContent = row.truncated_cell_count ?? '—';
       document.getElementById('drawer-error').textContent = row.error ?? '-';
 
       document.getElementById('drawer-raw-json').textContent = JSON.stringify(row, null, 2);

@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,11 +28,33 @@ type Options struct {
 
 // Result describes the written report without retaining its events.
 type Result struct {
+	VersionWarning string
 	Path           string
 	Files          int
 	ValidEvents    int
 	BadLines       int
 	EmbeddedEvents int
+}
+
+// ErrIncompatibleVersion means an older or newer log was found without any usable v2 events.
+var ErrIncompatibleVersion = errors.New("no supported audit events")
+
+func versionWarning(skipped map[int]int) string {
+	if len(skipped) == 0 {
+		return ""
+	}
+	var counts []string
+	for _, v := range slices.Sorted(maps.Keys(skipped)) {
+		counts = append(counts, fmt.Sprintf("v%d: %d", v, skipped[v]))
+	}
+	msg := "Only audit v2 is supported. Skipped " + strings.Join(counts, ", ") + "."
+	if skipped[1] > 0 {
+		msg += " For v1, use the v0.2.0 Viewer or an existing HTML report."
+	}
+	if len(skipped) > 1 || skipped[1] == 0 {
+		msg += " For other versions, use a matching Viewer."
+	}
+	return msg
 }
 
 // Generate summarizes all valid events and embeds the newest details that fit.
@@ -46,12 +70,17 @@ func Generate(opts Options) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	warning := versionWarning(read.SkippedVersions)
+	if warning != "" && len(read.Events) == 0 {
+		return Result{}, fmt.Errorf("%w: %s", ErrIncompatibleVersion, warning)
+	}
 	events := read.Events
 	summary := buildSummary(events)
 	embedded, embeddedBytes := selectEmbedded(events, opts.MaxEvents, opts.MaxEmbedBytes)
 
 	generatedAt := time.Now().UTC()
 	data := reportData{
+		VersionWarning:   warning,
 		ProjectName:      "dblens-mcp",
 		Version:          opts.Version,
 		GeneratedAt:      generatedAt.Format(time.RFC3339),
@@ -89,6 +118,7 @@ func Generate(opts Options) (Result, error) {
 		return Result{}, err
 	}
 	return Result{
+		VersionWarning: warning,
 		Path:           path,
 		Files:          read.Files,
 		ValidEvents:    len(events),

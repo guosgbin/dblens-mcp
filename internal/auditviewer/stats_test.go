@@ -74,3 +74,23 @@ func TestDurationBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestQuerySummary(t *testing.T) {
+	events := make([]audit.Event, 257)
+	for i := range events {
+		cut := i%2 == 0
+		events[i] = audit.Event{V: 2, Tool: "query", OK: true, ResponseBytes: 1 << 24, Truncated: &cut}
+	}
+	for _, tc := range []struct {
+		events             []audit.Event
+		queries, truncated int
+		bytes              int64
+	}{
+		{nil, 0, 0, 0}, {statsEvents(), 0, 0, 0}, {events, 257, 129, 257 << 24},
+	} {
+		got := buildSummary(tc.events)
+		if got.Queries != tc.queries || got.TruncatedQueries != tc.truncated || got.ResponseBytes != tc.bytes {
+			t.Errorf("summary: %+v", got)
+		}
+	}
+}

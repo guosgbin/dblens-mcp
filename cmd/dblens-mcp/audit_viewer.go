@@ -1,4 +1,4 @@
-package main
+package dblensmcp
 
 import (
 	"errors"
@@ -12,7 +12,7 @@ import (
 	"github.com/guosgbin/dblens-mcp/internal/auditviewer"
 )
 
-func runAuditViewer(args []string) int {
+func runAuditViewer(args []string, version string) int {
 	const bytesPerMB int64 = 1 << 20
 	flags := flag.NewFlagSet("audit-viewer", flag.ContinueOnError)
 	var opts auditviewer.Options
@@ -46,6 +46,9 @@ func runAuditViewer(args []string) int {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "audit_viewer_error: %s\n", err)
 		return exitError
+	}
+	if result.VersionWarning != "" {
+		fmt.Fprintln(os.Stderr, "audit_viewer_warning:", result.VersionWarning)
 	}
 	fmt.Fprintf(os.Stderr, "audit_viewer: files=%d valid=%d bad=%d embedded=%d output=%s\n",
 		result.Files, result.ValidEvents, result.BadLines, result.EmbeddedEvents, result.Path)

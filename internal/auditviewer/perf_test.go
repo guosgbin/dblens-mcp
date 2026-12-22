@@ -23,7 +23,7 @@ func TestAuditViewerHandles100MB(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := bufio.NewWriter(f)
-	line := `{"v":1,"timestamp":"2026-12-20T22:00:00.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false}` + "\n"
+	line := `{"v":2,"timestamp":"2026-12-20T22:00:00.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":60,"truncation_reasons":[],"truncated_cell_count":0}` + "\n"
 	for written := 0; written < 100<<20; written += len(line) {
 		if _, err := w.WriteString(line); err != nil {
 			t.Fatal(err)
@@ -46,10 +46,15 @@ func TestAuditViewerHandles100MB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.EmbeddedEvents != 50000 || result.ValidEvents <= result.EmbeddedEvents {
+	elapsed := time.Since(start)
+	// This fixture is already compact JSON in projection order. Each event
+	// contributes its full encoded size, excluding the JSONL newline.
+	embeddedBytes := result.EmbeddedEvents * (len(line) - 1)
+	t.Logf("generated in %s: valid=%d embedded=%d bytes=%d", elapsed, result.ValidEvents, result.EmbeddedEvents, embeddedBytes)
+	if result.ValidEvents != (100<<20+len(line)-1)/len(line) || result.BadLines != 0 || result.EmbeddedEvents != 50000 || embeddedBytes > 32<<20 {
 		t.Fatalf("expected capped details, got %+v", result)
 	}
-	if elapsed := time.Since(start); elapsed > 30*time.Second {
+	if elapsed > 30*time.Second {
 		t.Fatalf("report generation took %s, want <=30s", elapsed)
 	}
 }

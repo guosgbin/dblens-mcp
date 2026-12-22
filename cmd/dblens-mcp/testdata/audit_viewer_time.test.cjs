@@ -13,20 +13,20 @@ const latest = Date.parse('2026-12-20T00:01:00.123Z');
 const offsets = [0, 1, 124, 300000, 300001, 900000, 3600000, 21600000, 86400000, 604800000,
   ...Array.from({ length: 20 }, (_, i) => 604800001 + i * 1000)];
 const events = offsets.map((offset, i) => JSON.stringify({
-  v: 1, timestamp: new Date(latest - offset).toISOString(), seq: i + 1,
+  v: 2, timestamp: new Date(latest - offset).toISOString(), seq: i + 1,
   run_id: `${String(Math.floor(i / 4)).padStart(8, '0')}-5f3a-7fef-8dd7-bc689964d033`,
   client: 'demo', source: 'mysql-dev', rows: 0, duration_ms: i + 1,
   ...(i % 2 ? { tool: 'query', ok: false, error: 'database_error' } : { tool: 'list_tables', ok: true }),
 }));
 
-function viewer(t, { limit = 50, lines = events, savedZone, beforeParse } = {}) {
+function viewer(t, { limit = 50, lines = events, savedZone, beforeParse, transform = html => html } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-viewer-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'events.jsonl'), lines.join('\n'));
   const report = path.join(dir, 'report.html');
   execFileSync('go', ['run', '.', 'audit-viewer', '-open=false', '-dir', dir, '-output', report,
     '-max-events', String(limit)], { cwd: path.join(__dirname, '..') });
-  const { window } = new JSDOM(fs.readFileSync(report, 'utf8'), {
+  const { window } = new JSDOM(transform(fs.readFileSync(report, 'utf8')), {
     ...(savedZone && { url: 'https://report.test/' }),
     beforeParse(win) {
       if (savedZone) win.localStorage.setItem('dblens.auditViewer.timeZone', savedZone);
@@ -56,7 +56,7 @@ function viewer(t, { limit = 50, lines = events, savedZone, beforeParse } = {}) 
 
 test('event drawer keeps missing fields out of raw and copied JSON and preserves false and zero', t => {
   const lines = [events[0], events[1], JSON.stringify({
-    ...JSON.parse(events[2]), tool: 'query', operation: 'SELECT', truncated: false, duration_ms: 0,
+    ...JSON.parse(events[2]), tool: 'query', operation: 'SELECT', truncated: false, response_bytes: 100, truncation_reasons: [], truncated_cell_count: 0, duration_ms: 0,
   })];
   let copied;
   const { id, click } = viewer(t, { lines, beforeParse(win) {
@@ -65,9 +65,9 @@ test('event drawer keeps missing fields out of raw and copied JSON and preserves
   for (const [index, line] of lines.entries()) {
     const event = JSON.parse(line);
     click(`tr[data-row-index="${index}"]`);
-    assert.equal(id('drawer-schema').textContent, '1');
+    assert.equal(id('drawer-schema').textContent, '2');
     assert.equal(id('drawer-operation').textContent, event.operation ?? '-');
-    assert.equal(id('drawer-truncated').textContent, String(event.truncated ?? '-'));
+    assert.equal(id('drawer-truncated').textContent, String(event.truncated ?? '—'));
     assert.equal(id('drawer-error').textContent, event.error ?? '-');
     assert.equal(id('drawer-rows').textContent, '0');
     assert.equal(id('drawer-duration').textContent, String(event.duration_ms));
@@ -108,8 +108,9 @@ test('copy waits for the clipboard and offers manual copying on rejection or mis
 
 test('statistics treats tool names as text in charts, tooltips, tables and filters', t => {
   const tool = `<b>query</b> & "read" 'demo'`;
-  const lines = [JSON.stringify({ ...JSON.parse(events[0]), tool }), events[1]];
-  const { window, id, click } = viewer(t, { lines });
+  // v2 rejects markup in tool labels; inject it into the synthetic report to test rendering independently.
+  const { window, id, click } = viewer(t, { lines: events.slice(0, 2), transform: html =>
+    html.replaceAll('"list_tables"', JSON.stringify(tool).replaceAll('<', '\\u003c')) });
   click('#tab-btn-statistics');
   const stats = id('tab-panel-statistics');
   const items = Array.from(stats.querySelectorAll('[data-tool]')).filter(el => el.dataset.tool === tool);
@@ -258,7 +259,7 @@ test('one filter row, exclusive menus, searchable presets and draft-safe theme c
   const row = id('filter-row');
   assert.equal(id('filter-search').placeholder, 'Search run, tool, error...');
   assert.deepEqual([...row.querySelectorAll('[data-dropdown]')].map(el => el.dataset.dropdown),
-    ['tool', 'status', 'error', 'run', 'client', 'time']);
+    ['tool', 'status', 'truncated', 'error', 'run', 'client', 'time']);
   assert.equal(row.lastElementChild.id, 'clear-filters-btn');
   assert.equal(id('range-label').textContent, 'All time');
   click('[data-dropdown="client"] > button');
@@ -484,3 +485,77 @@ test('local calendar seconds include both events; switching to UTC keeps the sam
   assert.equal(id('menu-time').hidden, false);
   check(2);
 });
+
+const mixed = fs.readFileSync(path.join(__dirname, '../../../internal/audit/testdata/mixed.jsonl'), 'utf8').trim().split('\n');
+test('v2 results, keyboard details, persistent version warning and truncation filter', t => {
+  const { window, id, click, check } = viewer(t, { lines: mixed });
+  click('#tab-btn-statistics');
+  check(4);
+  const warning = id('version-warning').textContent;
+  assert.match(warning, /v1: 1/);
+  click('[data-filter-key="truncated"][data-filter-value="True"]');
+  check(1);
+  const row = id('audit-table-body').rows[0];
+  assert.match(row.textContent, /3 KiB/);
+  assert.match(row.querySelector('[title*="cell_chars"]').title, /rows/);
+  row.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  assert.equal(id('drawer-size').textContent, '3072 B');
+  assert.equal(id('drawer-reasons').textContent, 'rows, cell_chars');
+  assert.equal(id('drawer-cell-count').textContent, '1');
+  click('#drawer-close-btn');
+  click('[data-filter-key="truncated"][data-filter-value="False"]');
+  check(1);
+  click('#audit-table-body tr');
+  assert.equal(id('drawer-cell-count').textContent, '0');
+  click('#drawer-close-btn');
+  click('[data-filter-key="tool"][data-filter-value="list_tables"]');
+  check(0);
+  click('#clear-filters-btn');
+  check(4);
+  assert.equal(id('version-warning').textContent, warning);
+});
+
+function queryMetrics(id) {
+  return ['size', 'mean-size', 'truncation'].map(key => id('stat-kpi-' + key).textContent);
+}
+
+test('query statistics use successful queries across all matching pages', t => {
+  const { id, click, window } = viewer(t, { lines: [...mixed, ...events] });
+  click('#tab-btn-statistics');
+  const all = ['4 KiB', '2 KiB', '50%'];
+  assert.deepEqual(queryMetrics(id), all);
+  click('#page-next-btn');
+  assert.deepEqual(queryMetrics(id), all);
+  click('#sort-rows');
+  assert.deepEqual(queryMetrics(id), all);
+  click('[data-filter-key="truncated"][data-filter-value="True"]');
+  assert.deepEqual(queryMetrics(id), ['3 KiB', '3 KiB', '100%']);
+  click('[data-filter-key="truncated"][data-filter-value="False"]');
+  assert.deepEqual(queryMetrics(id), ['1 KiB', '1 KiB', '0%']);
+  id('filter-search').value = 'no match';
+  id('filter-search').dispatchEvent(new window.Event('input'));
+  assert.deepEqual(queryMetrics(id), ['—', '—', '—']);
+  click('#clear-filters-btn');
+  assert.deepEqual(queryMetrics(id), all);
+  click('[data-filter-key="tool"][data-filter-value="list_tables"]');
+  assert.deepEqual(queryMetrics(id), ['—', '—', '—']);
+});
+
+for (const limit of [0, 2, 4]) {
+  test(`query statistics retain complete baseline with ${limit} embedded events`, t => {
+    const { id, click, window } = viewer(t, { lines: mixed, limit });
+    click('#tab-btn-statistics');
+    const all = ['4 KiB', '2 KiB', '50%'];
+    assert.deepEqual(queryMetrics(id), all);
+    click('[data-filter-key="tool"][data-filter-value="query"]');
+    if (limit < 4) {
+      assert.match(window.document.body.textContent, /Partial details: .*filtered statistics use only these events/);
+      assert.deepEqual(queryMetrics(id), ['—', '—', '—']);
+    } else {
+      assert.deepEqual(queryMetrics(id), all);
+    }
+    click('#clear-filters-btn');
+    assert.deepEqual(queryMetrics(id), all);
+    assert.match(id('version-warning').textContent, /v1: 1/);
+  });
+}

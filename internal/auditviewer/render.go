@@ -16,6 +16,7 @@ var templateHTML string
 var reportTemplate = template.Must(template.New("audit-viewer").Parse(templateHTML))
 
 type reportData struct {
+	VersionWarning   string
 	ProjectName      string
 	Version          string
 	GeneratedAt      string
