@@ -3,15 +3,15 @@ package mcpserver
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/DATA-DOG/go-sqlmock"
-	"github.com/guosgbin/dblens-mcp/internal/config"
-	"github.com/guosgbin/dblens-mcp/internal/store"
-	"github.com/santhosh-tekuri/jsonschema/v6"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/guosgbin/dblens-mcp/internal/store"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // The audit file is on the user's disk, so nothing the client said or the
@@ -22,7 +22,7 @@ func TestAuditRedaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	cfg := &config.Config{}
+	cfg := legacyConfig(t)
 	cfg.Capabilities.Write = true
 	cfg.Capabilities.ExplainAnalyze = true
 	st := &store.Store{DB: db, MaxRows: 1000, Timeout: time.Second}
@@ -86,10 +86,10 @@ func TestAuditRedaction(t *testing.T) {
 	w.close(t)
 	rec.Close() // drain before reading the file
 
-	// Every record must pass the v1 schema and carry only bounded values.
+	// Every record must pass the v2 schema and carry only bounded values.
 	compiler := jsonschema.NewCompiler()
 	compiler.AssertFormat()
-	schema, err := compiler.Compile("../audit/testdata/audit-v1.schema.json")
+	schema, err := compiler.Compile("../audit/testdata/audit-v2.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

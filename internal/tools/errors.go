@@ -5,41 +5,42 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"net"
 
 	"github.com/go-sql-driver/mysql"
 )
 
-// category maps a database failure to the error categories of the tool contract.
-func category(err error) string {
+// Classify the actual cause, not a context that might have been canceled during
+// cleanup. Driver messages may contain credentials, SQL or data values.
+func databaseDiagnostic(err error) (string, string) {
 	var dbErr *mysql.MySQLError
-	if errors.As(err, &dbErr) && dbErr.Number == 1792 {
-		// MySQL refused the statement because the tool opened a read-only transaction.
-		return "read_only_violation"
-	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		return "query_timeout"
-	}
-	return "database_error"
-}
-
-// Classify the returned cause, not the request context (which may already
-// have been cancelled during cleanup) or text supplied by the database.
-func auditCategory(err error) string {
-	var op *net.OpError
-	var dns *net.DNSError
+	var network net.Error
 	switch {
 	case errors.Is(err, context.Canceled):
-		return "cancelled"
+		return "cancelled", "request cancelled"
 	case errors.Is(err, context.DeadlineExceeded):
-		return "query_timeout"
-	case errors.Is(err, driver.ErrBadConn),
-		errors.Is(err, sql.ErrConnDone),
-		errors.Is(err, mysql.ErrInvalidConn),
-		errors.As(err, &op),
-		errors.As(err, &dns):
-		return "connection_error"
+		return "query_timeout", "query deadline exceeded"
+	case errors.As(err, &dbErr):
+		code, hint := "database_error", "statement failed"
+		switch dbErr.Number {
+		case 1792:
+			code, hint = "read_only_violation", "statement not allowed in a read-only transaction"
+		case 1054:
+			hint = "unknown column; check column names and aliases"
+		case 1064:
+			hint = "syntax error; check SQL syntax"
+		case 1146:
+			hint = "table not found; check table name"
+		case 1062:
+			hint = "duplicate entry for a unique key"
+		case 1045:
+			hint = "access denied; check database credentials"
+		}
+		return code, fmt.Sprintf("MySQL %d: %s", dbErr.Number, hint)
+	case errors.As(err, &network), errors.Is(err, driver.ErrBadConn), errors.Is(err, sql.ErrConnDone), errors.Is(err, mysql.ErrInvalidConn):
+		return "database_error", "database connection failed"
 	default:
-		return category(err)
+		return "database_error", "database operation failed"
 	}
 }
