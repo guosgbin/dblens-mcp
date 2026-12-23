@@ -7,7 +7,7 @@ import (
 )
 
 // Version is set at build time by GoReleaser via -ldflags.
-var Version = "v0.2.0"
+var Version = "v0.3.0"
 
 func main() {
 	os.Exit(dblensmcp.Run(os.Args[1:], Version))
