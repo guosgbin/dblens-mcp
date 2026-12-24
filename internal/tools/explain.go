@@ -33,6 +33,6 @@ func explain(st *store.Store) mcp.TypedToolHandlerFunc[explainReq] {
 		if err != nil {
 			return dbError(ctx, err), nil
 		}
-		return reply(ctx, explainResp{Plan: rows}, int64(len(rows)), false), nil
+		return reply(ctx, explainResp{Plan: rows}), nil
 	}
 }

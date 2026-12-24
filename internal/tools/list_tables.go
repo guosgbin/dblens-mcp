@@ -14,15 +14,23 @@ type listTablesReq struct {
 	Limit int    `json:"limit,omitempty" jsonschema_description:"Page size, capped by limits.max_rows"`
 }
 
+// tableEntry replaces the bare name list of v0.3 (breaking change, FR-13).
+type tableEntry struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Comment string `json:"comment"`
+}
+
 type listTablesResp struct {
-	Tables     []string `json:"tables"`
-	NextCursor any      `json:"next_cursor"`
-	HasMore    bool     `json:"has_more"`
+	Tables                 []tableEntry `json:"tables"`
+	NextCursor             any          `json:"next_cursor"`
+	HasMore                bool         `json:"has_more"`
+	CommentBudgetExhausted bool         `json:"comment_budget_exhausted"`
 }
 
 func newListTablesTool() mcp.Tool {
 	return mcp.NewTool(string(toolListTables),
-		mcp.WithDescription("List table names. Use next_cursor as after; limit is capped by limits.max_rows."),
+		mcp.WithDescription("List tables with type and comment. Use next_cursor as after; limit is capped by limits.max_rows."),
 		mcp.WithToolAnnotation(readOnlyToolAnnotation),
 		mcp.WithInputSchema[listTablesReq](),
 	)
@@ -41,8 +49,8 @@ func listTables(st *store.Store) mcp.TypedToolHandlerFunc[listTablesReq] {
 			req.Limit = st.MaxRows
 		}
 
-		query := "SELECT TABLE_NAME FROM information_schema.TABLES " +
-			"WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME > ? " +
+		query := "SELECT TABLE_NAME, TABLE_TYPE, TABLE_COMMENT FROM information_schema.TABLES " +
+			"WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin > ? " +
 			"ORDER BY TABLE_NAME LIMIT ?"
 		rows, _, err := st.ReadQueryWithLimit(ctx, req.Limit+1, query, req.After, req.Limit+1)
 		if err != nil {
@@ -53,18 +61,24 @@ func listTables(st *store.Store) mcp.TypedToolHandlerFunc[listTablesReq] {
 		if hasMore {
 			rows = rows[:req.Limit]
 		}
-		names := make([]string, 0, len(rows))
+		budget := newCommentBudget()
+		entries := make([]tableEntry, 0, len(rows))
 		for _, row := range rows {
-			names = append(names, fmt.Sprint(row["TABLE_NAME"]))
+			entries = append(entries, tableEntry{
+				Name:    fmt.Sprint(row["TABLE_NAME"]),
+				Type:    fmt.Sprint(row["TABLE_TYPE"]),
+				Comment: budget.take(stringOrNull(row["TABLE_COMMENT"])),
+			})
 		}
 		var nextCursor any
-		if hasMore && len(names) > 0 {
-			nextCursor = names[len(names)-1]
+		if hasMore && len(entries) > 0 {
+			nextCursor = entries[len(entries)-1].Name
 		}
 		return reply(ctx, listTablesResp{
-			Tables:     names,
-			NextCursor: nextCursor,
-			HasMore:    hasMore,
-		}, int64(len(names)), false), nil
+			Tables:                 entries,
+			NextCursor:             nextCursor,
+			HasMore:                hasMore,
+			CommentBudgetExhausted: budget.Exhausted(),
+		}), nil
 	}
 }

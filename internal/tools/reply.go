@@ -19,7 +19,7 @@ func dbError(ctx context.Context, err error) *mcp.CallToolResult {
 	return mcp.NewToolResultError("[" + code + "] " + message)
 }
 
-func reply(ctx context.Context, value any, rows int64, truncated bool) *mcp.CallToolResult {
+func reply(ctx context.Context, value any) *mcp.CallToolResult {
 	text, ok := encode(value)
 	if !ok {
 		// An unencodable result must not become a successful, empty reply.
@@ -40,4 +40,15 @@ func encode(v any) (string, bool) {
 		b, _ = json.Marshal(map[string]string{"error": "database_error", "message": "result encoding failed"})
 	}
 	return string(b), err == nil
+}
+
+// stringOrNull turns a metadata row value into text; SQL NULL must not print as "<nil>".
+func stringOrNull(v any) string {
+	if s, ok := v.(string); ok {
+		return s
+	}
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprint(v)
 }

@@ -3,9 +3,21 @@ package tools
 import (
 	"context"
 	"errors"
+	"regexp"
 
 	"github.com/guosgbin/dblens-mcp/internal/sqlguard"
 )
+
+// ValidIdentifier accepts the quoted-identifier superset that metadata tools
+// need: real schemas carry CJK names (订单表) and hyphens (order-table) that a
+// search can find but ValidTableName would reject on drill-down. Backtick,
+// quotes and backslash stay rejected so SHOW CREATE TABLE `name` remains
+// injection-safe; 64 runes is MySQL's identifier length limit.
+var identifierPattern = regexp.MustCompile(`^[\p{L}\p{N}_$-]{1,64}$`)
+
+func ValidIdentifier(name string) bool {
+	return identifierPattern.MatchString(name)
+}
 
 // validateReadSQL is shared by query and explain: both run only one read-only statement.
 func validateReadSQL(sql sqlguard.Analysis) (string, error) {

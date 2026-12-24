@@ -7,20 +7,36 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 
 	"github.com/go-sql-driver/mysql"
 )
+
+// NotFoundError marks a user-visible miss (table not found). The name is the
+// caller's own input, not database data, so echoing it stays within the
+// redaction rules; the generic database_error would hide a trivial mistake.
+type NotFoundError struct {
+	Kind string // "table"
+	Name string
+}
+
+func (e *NotFoundError) Error() string {
+	return e.Kind + " " + strconv.Quote(e.Name) + " not found"
+}
 
 // Classify the actual cause, not a context that might have been canceled during
 // cleanup. Driver messages may contain credentials, SQL or data values.
 func databaseDiagnostic(err error) (string, string) {
 	var dbErr *mysql.MySQLError
 	var network net.Error
+	var nf *NotFoundError
 	switch {
 	case errors.Is(err, context.Canceled):
 		return "cancelled", "request cancelled"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "query_timeout", "query deadline exceeded"
+	case errors.As(err, &nf):
+		return "not_found", nf.Error()
 	case errors.As(err, &dbErr):
 		code, hint := "database_error", "statement failed"
 		switch dbErr.Number {

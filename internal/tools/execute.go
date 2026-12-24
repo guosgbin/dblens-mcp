@@ -38,6 +38,6 @@ func execute(st *store.Store) mcp.TypedToolHandlerFunc[executeReq] {
 		}
 		return reply(ctx, executeResp{
 			RowsAffected: affected, LastInsertID: lastID,
-		}, affected, false), nil
+		}), nil
 	}
 }
