@@ -10,6 +10,7 @@
 
 - 基于 `mcp-go` v1.10.0 的 MCP stdio 传输。
 - 默认只读；写入和 `EXPLAIN ANALYZE` 工具由显式能力开关授权。
+- 模式智能：`search_schema` 按关键词搜索表/字段名与注释；`get_schema_context` 一次获取最多 8 张表的结构。
 - SQL 护栏：只允许单语句，禁止可执行注释和服务端文件访问；`query` 拒绝 `EXPLAIN ANALYZE`。
 - 支持直连 MySQL 或通过 SSH 跳板机连接（私钥或 agent）。
 - 严格 TOML 配置：未知字段启动失败；连接和 SSH 字段支持 `${ENV_VAR}`，缺失变量启动失败。
@@ -58,15 +59,17 @@ export DB_PASSWORD='your-password'
 
 | 工具 | 可用条件 | 说明 |
 |---|---|---|
-| `list_tables` | 始终可用 | 列出表名，支持游标分页 |
-| `describe_table` | 始终可用 | 查看列和索引 |
+| `list_tables` | 始终可用 | 列出表、类型与注释，支持游标分页 |
+| `describe_table` | 始终可用 | 查看列（含注释）、索引、外键与表注释，可选返回建表语句 |
+| `search_schema` | 始终可用 | 按关键词搜索表/字段名及注释 |
+| `get_schema_context` | 始终可用 | 一次获取最多 8 张表的结构上下文 |
 | `query` | 始终可用 | 执行只读 SQL 查询 |
 | `execute` | `capabilities.write = true` | 执行写入 SQL |
 | `explain` | `capabilities.explain_analyze = true` | 执行 `EXPLAIN ANALYZE`；查询会真实执行 |
 
 只有已开启的工具会被注册。未注册的工具会在到达处理器之前被拒绝。
 
-默认 `tools/list` 只返回前三个工具。开启任一能力会增加一个工具，两项全开共五个。注解是给客户端的提示，不授予权限。用 `query` 执行普通 `EXPLAIN SELECT ...` 查看预估计划；`query` 拒绝 `EXPLAIN ANALYZE`，即使已开启会真实执行查询的 `explain` 工具。
+默认 `tools/list` 返回前五个工具。开启任一能力会增加一个工具，两项全开共七个。注解是给客户端的提示，不授予权限。用 `query` 执行普通 `EXPLAIN SELECT ...` 查看预估计划；`query` 拒绝 `EXPLAIN ANALYZE`，即使已开启会真实执行查询的 `explain` 工具。
 
 ### 控制查询结果
 

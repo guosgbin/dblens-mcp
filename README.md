@@ -10,6 +10,7 @@
 
 - MCP stdio transport built on `mcp-go` v1.10.0.
 - Read-only by default; write and `EXPLAIN ANALYZE` tools are enabled only by explicit capability switches.
+- Schema intelligence: `search_schema` locates tables and columns by keyword across names and comments; `get_schema_context` fetches up to 8 tables' structure in one call.
 - SQL guardrails: one statement, no executable comments, no server-side file access; `query` rejects `EXPLAIN ANALYZE`.
 - Direct MySQL connections or SSH-bastion connections (private key or agent).
 - Strict TOML config: unknown fields fail startup; connection and SSH fields support `${ENV_VAR}`, and missing variables fail startup.
@@ -58,15 +59,17 @@ Inject secrets through the client environment instead of storing plaintext passw
 
 | Tool | Availability | Description |
 |---|---|---|
-| `list_tables` | Always | List table names with keyset pagination |
-| `describe_table` | Always | Show columns and indexes |
+| `list_tables` | Always | List tables with type and comment, keyset pagination |
+| `describe_table` | Always | Show columns with comments, indexes, foreign keys and table comment; optional DDL |
+| `search_schema` | Always | Search table/column names and comments for a keyword |
+| `get_schema_context` | Always | Fetch structure for up to 8 tables in one call |
 | `query` | Always | Run a read-only SQL query |
 | `execute` | `capabilities.write = true` | Run write SQL |
 | `explain` | `capabilities.explain_analyze = true` | Run `EXPLAIN ANALYZE`; the query is actually executed |
 
 Only enabled tools are registered. Unregistered tools are rejected before reaching a handler.
 
-By default `tools/list` returns the first three tools. Each switch adds one, for five with both enabled. Annotations are hints, not permissions. Use `query` with plain `EXPLAIN SELECT ...` for estimates. `query` rejects `EXPLAIN ANALYZE` even when the separate `explain` tool is enabled to execute the query.
+By default `tools/list` returns the first five tools. Each switch adds one, for seven with both enabled. Annotations are hints, not permissions. Use `query` with plain `EXPLAIN SELECT ...` for estimates. `query` rejects `EXPLAIN ANALYZE` even when the separate `explain` tool is enabled to execute the query.
 
 ### Query result control
 
