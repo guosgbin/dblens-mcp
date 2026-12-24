@@ -142,6 +142,20 @@ func outcomeFrom(tool, op, text string, isError bool) outcome {
 		if json.Unmarshal([]byte(text), &r) == nil {
 			out.Rows = int64(len(r.Columns))
 		}
+	case "search_schema":
+		var r struct {
+			Matches []any `json:"matches"`
+		}
+		if json.Unmarshal([]byte(text), &r) == nil {
+			out.Rows = int64(len(r.Matches))
+		}
+	case "get_schema_context":
+		var r struct {
+			Tables []any `json:"tables"`
+		}
+		if json.Unmarshal([]byte(text), &r) == nil {
+			out.Rows = int64(len(r.Tables))
+		}
 	}
 	out.OK = true
 	out.Error = ""

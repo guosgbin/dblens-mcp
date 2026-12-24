@@ -178,7 +178,7 @@ func checkStdioReplies(t *testing.T, replies map[string][]fixtureReply) {
 		names = append(names, tool.Name)
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"describe_table", "list_tables", "query"}) {
+	if !slices.Equal(names, []string{"describe_table", "get_schema_context", "list_tables", "query", "search_schema"}) {
 		t.Fatalf("unexpected tools: %v", names)
 	}
 	checkTool := func(r fixtureReply, wantError bool, text string) {

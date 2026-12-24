@@ -9,6 +9,17 @@ import (
 	"github.com/mark3labs/mcp-go/server"
 )
 
+// The authoritative tool identifiers.
+const (
+	toolListTables    = "list_tables"
+	toolDescribeTable = "describe_table"
+	toolSearchSchema  = "search_schema"
+	toolSchemaContext = "get_schema_context"
+	toolQuery         = "query"
+	toolExecute       = "execute"
+	toolExplain       = "explain"
+)
+
 var readOnlyToolAnnotation = mcp.ToolAnnotation{
 	ReadOnlyHint:    mcp.ToBoolPtr(true),
 	DestructiveHint: mcp.ToBoolPtr(false),
@@ -19,7 +30,13 @@ var readOnlyToolAnnotation = mcp.ToolAnnotation{
 // defaultTools returns the read-only tool core, which is always enabled; the
 // write and explain_analyze switches add their tools on top of it.
 func defaultTools() []string {
-	return []string{string(toolListTables), string(toolDescribeTable), string(toolQuery)}
+	return []string{
+		string(toolListTables),
+		string(toolDescribeTable),
+		string(toolSearchSchema),
+		string(toolSchemaContext),
+		string(toolQuery),
+	}
 }
 
 // enabledTools derives the tool set from the capability switches: the read-only
@@ -43,6 +60,10 @@ func Register(s *server.MCPServer, cfg *config.Config, st *store.Store) {
 			s.AddTool(newListTablesTool(), newTypedToolHandler(listTables(st)))
 		case toolDescribeTable:
 			s.AddTool(newDescribeTableTool(), newTypedToolHandler(describeTable(st)))
+		case toolSearchSchema:
+			s.AddTool(newSearchSchemaTool(), newTypedToolHandler(searchSchema(st)))
+		case toolSchemaContext:
+			s.AddTool(newSchemaContextTool(), newTypedToolHandler(schemaContext(st)))
 		case toolQuery:
 			s.AddTool(newQueryTool(), newTypedToolHandler(query(st, cfg.Limits.MaxCellChars, cfg.Limits.MaxResultBytes)))
 		case toolExecute:

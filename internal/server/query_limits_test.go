@@ -62,7 +62,7 @@ func TestQueryLimits(t *testing.T) {
 			}
 		}
 	}
-	if err := json.Unmarshal(w.read(t).Result, &list); err != nil || len(list.Tools) != 5 {
+	if err := json.Unmarshal(w.read(t).Result, &list); err != nil || len(list.Tools) != 7 {
 		t.Fatal(err, list)
 	}
 	for _, tool := range list.Tools {

@@ -26,7 +26,7 @@ func TestToolHints(t *testing.T) {
 				if err := json.Unmarshal(w.read(t).Result, &list); err != nil {
 					t.Fatal(err)
 				}
-				enabled := map[string]bool{"list_tables": true, "describe_table": true, "query": true, "execute": write, "explain": analyze}
+				enabled := map[string]bool{"list_tables": true, "describe_table": true, "search_schema": true, "get_schema_context": true, "query": true, "execute": write, "explain": analyze}
 				for _, tool := range list.Tools {
 					if !enabled[tool.Name] {
 						t.Errorf("unexpected tool %q", tool.Name)
