@@ -5,21 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-25
+
+### Added
+- Add search_schema and get_schema_context tools
+- Reshape list_tables and describe_table responses
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
-- Report response size and truncation stats
-- Write v2 events with query result metrics
-- Add MCP annotations and split tool constructors
-- Add bounded, explainable result control
-- Add query result limits
+- Report response size and truncation stats by @guosgbin
+- Write v2 events with query result metrics by @guosgbin
+- Add MCP annotations and split tool constructors by @guosgbin
+- Add bounded, explainable result control by @guosgbin
+- Add query result limits by @guosgbin
 
 ### Changed
-- Move entry point to root main
-- Stream rows with confirmed extra detection
+- Move entry point to root main by @guosgbin
+- Stream rows with confirmed extra detection by @guosgbin
 
 ### Fixed
-- Standardize cancellation and timeout codes
+- Standardize cancellation and timeout codes by @guosgbin
 
 ## [0.2.0] - 2026-12-21
 
@@ -43,6 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### New Contributors
 * @guosgbin made their first contribution
 
+[0.4.0]: https://github.com/guosgbin/dblens-mcp/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/guosgbin/dblens-mcp/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/guosgbin/dblens-mcp/compare/v0.1.0...v0.2.0
 
