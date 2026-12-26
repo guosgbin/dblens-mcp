@@ -41,6 +41,20 @@ func TestReadEventsParsesValidEvent(t *testing.T) {
 	}
 }
 
+// A not_found rejection is an ordinary failure record for the viewer, not a bad line.
+func TestReadEventsKeepsNotFoundFailure(t *testing.T) {
+	dir := t.TempDir()
+	writeAuditFixture(t, dir, `{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"describe_table","rows":0,"duration_ms":1,"ok":false,"error":"not_found"}`)
+
+	got, err := ReadEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.BadLines != 0 || len(got.Events) != 1 || got.Events[0].Error != "not_found" {
+		t.Fatalf("unexpected result: %+v", got.Events)
+	}
+}
+
 func TestReadEventsDistinguishesEmptyAndMalformedFiles(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{

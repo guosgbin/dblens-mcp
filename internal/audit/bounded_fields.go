@@ -46,7 +46,7 @@ type errorCode string
 func (e errorCode) valid() bool {
 	switch e {
 	case "invalid_input", "tool_disabled", "unknown_tool", "read_only_violation", "multi_statement_rejected",
-		"query_timeout", "cancelled", "connection_error", "database_error", "internal_error":
+		"query_timeout", "cancelled", "connection_error", "database_error", "internal_error", "not_found":
 		return true
 	}
 	return false

@@ -10,6 +10,15 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
+// A category a tool can return must reach the audit record unchanged; an
+// unknown one is rewritten to internal_error and hides the real cause.
+func TestNotFoundKeepsCategory(t *testing.T) {
+	out := outcomeFrom("describe_table", "", `[not_found] table "nope" not found`, true)
+	if out.Error != "not_found" {
+		t.Fatalf("error = %q; want not_found", out.Error)
+	}
+}
+
 func TestAuditV2Contract(t *testing.T) {
 	schema := jsonschema.NewCompiler().MustCompile("testdata/audit-v2.schema.json")
 	r, err := newRun(Options{Dir: t.TempDir()})
@@ -23,6 +32,7 @@ func TestAuditV2Contract(t *testing.T) {
 		{"query", "SELECT", `{"rows":[],"row_count":0,"truncated":false}`, false},
 		{"query", "SELECT", `{"rows":[{"secret":"中文"}],"row_count":1,"truncated":true,"truncation_reasons":["rows","cell_chars"],"truncated_cell_count":1,"truncated_cells":[{"row":0,"column":"secret"}]}`, false},
 		{"query", "SELECT", "[cancelled] secret", true}, {"execute", "UPDATE", `{"rows_affected":1}`, false}, {"list_tables", "", `{"tables":[]}`, false}, {"describe_table", "", `{"columns":[]}`, false}, {"explain", "EXPLAIN_ANALYZE", `{"plan":[]}`, false},
+		{"describe_table", "", `[not_found] table "nope" not found`, true},
 	} {
 		out := outcomeFrom(tc.tool, tc.op, tc.text, tc.failed)
 		e := r.begin(tc.tool, "demo").completed(out, time.Now()).event()

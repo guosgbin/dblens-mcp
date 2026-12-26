@@ -98,7 +98,8 @@
         "cancelled",
         "connection_error",
         "database_error",
-        "internal_error"
+        "internal_error",
+        "not_found"
       ]
     },
     "response_bytes": {
