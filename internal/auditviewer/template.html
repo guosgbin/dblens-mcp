@@ -501,6 +501,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                   <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
                     <span data-design-text-token="label-sm">Risk</span>
                   </th>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <span data-design-text-token="label-sm">SQL</span>
+                  </th>
                   <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
                     <button type="button" onclick="sortBy(&#39;rows&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
                       <span data-design-text-token="label-sm">Rows</span>
@@ -986,6 +989,18 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </dl>
         </section>
 
+        <!-- SQL -->
+        <section class="flex flex-col gap-sm">
+          <div class="flex items-center justify-between pb-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-sm">SQL</h2>
+            <button type="button" id="copy-sql-btn" onclick="copyText(&#39;drawer-sql&#39;, &#39;copy-sql-btn&#39;)" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" data-design-text-token="label-sm">
+              <span class="material-symbols-outlined" style="font-size: 13px;">content_copy</span>
+              <span>Copy</span>
+            </button>
+          </div>
+          <pre id="drawer-sql" class="p-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface overflow-x-auto whitespace-pre-wrap break-all" data-design-text-token="mono-sm"></pre>
+        </section>
+
         <!-- Result -->
         <section class="flex flex-col gap-sm">
           <h2 class="font-title text-title-sm text-light-on-surface dark:text-dark-on-surface pb-xs border-b border-light-outline-variant dark:border-dark-outline-variant" data-design-text-token="title-sm">Result</h2>
@@ -1069,6 +1084,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
       });
+    }
+
+    // First line only, at most 50 Unicode code points including the ellipsis.
+    function sqlPreview(sql) {
+      if (!sql) return '';
+      const line = String(sql).split(/\r?\n/)[0];
+      const chars = Array.from(line);
+      return chars.length <= 50 ? line : chars.slice(0, 49).join('') + '…';
+    }
+
+    // Four mutually exclusive states decided by the event itself.
+    function sqlDrawerText(row) {
+      if (row.sql) return String(row.sql);
+      if (row.record_sql === true) return '本次无 SQL 入参';
+      if (row.tool === 'query' || row.tool === 'execute' || row.tool === 'explain') return 'record_sql 未开启';
+      return '该工具无 SQL 入参';
     }
     function runLabelForCard(id) { return String(id || '').slice(0, 23) + '...'; }
     const quickRanges = {
@@ -2183,7 +2214,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       if (pageRows.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="12" class="px-md py-xl text-center">
+            <td colspan="13" class="px-md py-xl text-center">
               <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">${AUDIT_EVENTS.length ? 'No audit events match the active filters.' : 'No event details available.'}</span>
             </td>
           </tr>`;
@@ -2210,6 +2241,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           ? 'text-light-error dark:text-dark-error'
           : 'text-light-on-surface-variant dark:text-dark-on-surface-variant';
         const errorText = row.error && row.error !== '-' ? esc(row.error) : '-';
+        const sqlText = esc(sqlPreview(row.sql));
 
         return `
           <tr data-row-index="${start + idx}" tabindex="0" class="${stripe} cursor-pointer hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
@@ -2220,6 +2252,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.tool)}</span></td>
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${esc(row.operation || '-')}</span></td>
 <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${esc(row.sql_risk || '-')}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${sqlText}</span></td>
             <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.rows)}</span>${truncTag}</td>
             <td class="px-sm py-sm whitespace-nowrap text-right font-mono text-mono-md tabular-nums">${formatBytes(row.response_bytes)}</td>
             <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.duration_ms)} ms</span></td>
@@ -2271,6 +2304,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       document.getElementById('drawer-source').textContent = row.source;
       document.getElementById('drawer-tool').textContent = row.tool;
       document.getElementById('drawer-operation').textContent = row.operation ?? '-';
+      document.getElementById('drawer-sql').textContent = sqlDrawerText(row);
 
       document.getElementById('drawer-rows').textContent = row.rows;
       document.getElementById('drawer-duration').textContent = row.duration_ms;
@@ -2295,7 +2329,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     function resetCopyFeedback() {
       copyRequest++;
       copyError.textContent = '';
-      document.querySelectorAll('#copy-run-btn span:first-child, #copy-json-btn span:first-child').forEach(icon => {
+      document.querySelectorAll('#copy-run-btn span:first-child, #copy-json-btn span:first-child, #copy-sql-btn span:first-child').forEach(icon => {
         icon.textContent = 'content_copy';
       });
     }

@@ -206,3 +206,53 @@ func TestResultDetailsMarkup(t *testing.T) {
 		}
 	}
 }
+
+// The report shows a 50-codepoint SQL preview in the table and the full SQL
+// in a dedicated four-state drawer section between Call and Result.
+func TestSQLPreviewAndDrawerMarkup(t *testing.T) {
+	html := templateHTML
+	for _, want := range []string{
+		`<span data-design-text-token="label-sm">SQL</span>`,
+		`function sqlPreview(`,
+		`sqlPreview(row.sql)`,
+		`<!-- SQL -->`,
+		`id="drawer-sql"`,
+		`id="copy-sql-btn"`,
+		`copyText(&#39;drawer-sql&#39;, &#39;copy-sql-btn&#39;)`,
+		`#copy-json-btn span:first-child, #copy-sql-btn span:first-child`,
+		`drawer-sql').textContent =`,
+		`本次无 SQL 入参`,
+		`record_sql 未开启`,
+		`该工具无 SQL 入参`,
+		`<td colspan="13"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("template missing %q", want)
+		}
+	}
+	call := strings.Index(html, "<!-- Call -->")
+	sql := strings.Index(html, "<!-- SQL -->")
+	result := strings.Index(html, "<!-- Result -->")
+	if !(call < sql && sql < result) {
+		t.Errorf("SQL section must sit between Call and Result: call=%d sql=%d result=%d", call, sql, result)
+	}
+	// The SQL text must be rendered as plain text, never as HTML.
+	if strings.Contains(html, "drawer-sql').innerHTML") {
+		t.Error("drawer SQL must use textContent, not innerHTML")
+	}
+}
+
+func TestVersionWarningUnchangedForV3(t *testing.T) {
+	cases := []struct {
+		skipped map[int]int
+		want    string
+	}{
+		{map[int]int{2: 1}, "Only audit v3 is supported. Skipped v2: 1. For v2, use the v0.4.0 Viewer or an existing HTML report."},
+		{map[int]int{1: 1}, "Only audit v3 is supported. Skipped v1: 1. For v1, use the v0.2.0 Viewer or an existing HTML report."},
+	}
+	for _, tc := range cases {
+		if got := versionWarning(tc.skipped); got != tc.want {
+			t.Errorf("versionWarning(%v) = %q, want %q", tc.skipped, got, tc.want)
+		}
+	}
+}
