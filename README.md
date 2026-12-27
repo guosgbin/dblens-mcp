@@ -4,19 +4,20 @@
 
 `dblens-mcp` is a Go-based MySQL MCP server. It exposes tools over stdio, read-only by default; write and `EXPLAIN ANALYZE` tools are enabled only by explicit capability switches, with a bounded local call log.
 
-> Current scope: a stdio MCP server for MySQL. SQL AST parsing, optimization hints, scoring, and Redis support are planned directions, not shipped features.
+> Current scope: a stdio MCP server for MySQL. SQL optimization hints, scoring, and Redis support are planned directions, not shipped features.
 
 ## Features
 
 - MCP stdio transport built on `mcp-go` v1.10.0.
-- Read-only by default; write and `EXPLAIN ANALYZE` tools are enabled only by explicit capability switches.
+- Read-only by default; write and `EXPLAIN ANALYZE` tools are enabled only by explicit capability switches. Write has two levels: ordinary writes need `write`, high-risk statements also need `dangerous_write`.
 - Schema intelligence: `search_schema` locates tables and columns by keyword across names and comments; `get_schema_context` fetches up to 8 tables' structure in one call.
-- SQL guardrails: one statement, no executable comments, no server-side file access; `query` rejects `EXPLAIN ANALYZE`.
+- SQL guardrails: each statement is parsed and judged by its structure, not by its first keyword. One statement only, no server-side file access; `query` rejects locking reads and `EXPLAIN ANALYZE`. Text that does not parse as one MySQL statement is refused.
+- Database scope: with `cross_database` off (the default), a statement may only name the configured database; `information_schema` is always allowed.
 - Direct MySQL connections or SSH-bastion connections (private key or agent).
 - Strict TOML config: unknown fields fail startup; connection and SSH fields support `${ENV_VAR}`, and missing variables fail startup.
 - Result limits at three levels: rows, cell characters, and total bytes; `truncation_reasons` tells the caller what to fetch next.
-- Local JSONL audit log with bounded metadata only: no SQL, result values, credentials, or raw errors.
-- Audit viewer generates HTML reports from v2 logs, including response size and truncation statistics.
+- Local JSONL audit log with bounded metadata only, including each statement's type and risk level: no SQL, result values, credentials, or raw errors.
+- Audit viewer generates HTML reports from v3 logs, including response size and truncation statistics.
 - In server mode, stdout carries only MCP messages. Diagnostics go to stderr.
 
 ## Requirements
@@ -64,7 +65,7 @@ Inject secrets through the client environment instead of storing plaintext passw
 | `search_schema` | Always | Search table/column names and comments for a keyword |
 | `get_schema_context` | Always | Fetch structure for up to 8 tables in one call |
 | `query` | Always | Run a read-only SQL query |
-| `execute` | `capabilities.write = true` | Run write SQL |
+| `execute` | `capabilities.write = true`; high-risk statements also need `capabilities.dangerous_write = true` | Run write SQL |
 | `explain` | `capabilities.explain_analyze = true` | Run `EXPLAIN ANALYZE`; the query is actually executed |
 
 Only enabled tools are registered. Unregistered tools are rejected before reaching a handler.
@@ -100,7 +101,7 @@ Copy `config.example.toml` to `config.toml`. Unknown fields fail startup.
 - Old configurations inherit these `query`-only defaults on restart. Neither can be overridden per request:
   - `max_cell_chars = 1000` (0–100000 Unicode code points; 0 disables only text shortening).
   - `max_result_bytes = 262144` (1024–16777216; cannot be disabled). Counts UTF-8 bytes of the result JSON in `content[0].text`, including escapes and truncation metadata, not the MCP envelope.
-- `[capabilities]`: `write` and `explain_analyze` default to `false`.
+- `[capabilities]`: `write`, `dangerous_write`, `explain_analyze` and `cross_database` default to `false`. `dangerous_write` has no effect unless `write` is on. With `cross_database` off, statements may only name the configured database (compared with regard to letter case); `information_schema` is exempt.
 - `[audit]`: default directory is `<home>/.dblens-mcp/audit`; `retention_days` defaults to `30`.
 
 Relative `audit.dir` paths resolve against the config file directory. Restart the server after changing the config.
@@ -118,13 +119,15 @@ Each call that reaches a tool handler produces one record, whether it succeeds
 or fails. Fields:
 
 ```text
-v, timestamp, run_id, seq, client, source, tool, operation, rows,
+v, timestamp, run_id, seq, client, source, tool, operation, sql_risk, rows,
 duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated_cell_count
 ```
 
 ```json
-{"v":2,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0}
+{"v":3,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0}
 ```
+
+`sql_risk` is the risk level of the statement (`read_only`, `write` or `dangerous`). It is left out when the statement has none, for example because it could not be parsed.
 
 This is local operation history, not compliance audit evidence. It never stores SQL text, result values, credentials, or raw errors. Write failures are warned on stderr and never change tool responses.
 
@@ -132,7 +135,7 @@ Only successful `query` calls include the last four fields. Failures record the 
 
 ## Audit log viewer
 
-**Upgrade:** The v0.3.0 Viewer reads only v2 logs. Mixed directories skip other versions and show counts by version on stderr and in the report. If unsupported versions are found without any valid v2 events, the Viewer exits with code 1 without creating, opening or overwriting a report. For v1, use the v0.2.0 Viewer or existing HTML; for other versions, use a matching Viewer. `--version` changes only the displayed program version.
+**Upgrade:** The v0.5.0 Viewer reads only v3 logs. Mixed directories skip other versions and show counts by version on stderr and in the report. If other versions are found without any valid v3 events, the Viewer exits with code 1 without creating, opening or overwriting a report. For v1, use the v0.2.0 Viewer or existing HTML; for v2, use the v0.4.0 Viewer; for other versions, use a matching Viewer. `--version` changes only the displayed program version.
 
 Events shows Size and filters by Truncated for successful queries only. Open Details for exact bytes, reasons and counts. Statistics uses only successful queries for total size, average size and truncation rate, displaying `—` without samples.
 

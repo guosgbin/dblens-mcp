@@ -44,11 +44,18 @@ max_result_bytes = 262144  # 1024–16777216 UTF-8 bytes of result JSON, includi
 
 [capabilities]
 # A switch is authorization: write = true also enables the execute tool; explain_analyze = true works the same way.
-# With no switches, only the three read-only tools are available.
+# With no switches, only the five read-only tools are available.
 # Cancelling a write does not guarantee rollback; never retry automatically.
 write = false
+# Ordinary writes (INSERT ... VALUES, a single-table UPDATE or DELETE with an effective WHERE) need write = true.
+# High-risk statements (structure changes, REPLACE, INSERT ... SELECT, UPDATE or DELETE without an effective WHERE)
+# additionally need dangerous_write = true. It has no effect unless write = true.
+dangerous_write = false
 # query accepts ordinary EXPLAIN estimates. The explain tool runs EXPLAIN ANALYZE, which actually executes the query.
 explain_analyze = false
+# With cross_database = false, a statement may only name the database configured under [source]. That name is compared
+# with regard to letter case, and information_schema is always allowed. Set true to let statements reach other databases.
+cross_database = false
 
 # Optional: create a separate audit file per gateway process, not per prompt or conversation.
 # Existing configs need no changes; startup fails if the directory is unwritable or unsafe.

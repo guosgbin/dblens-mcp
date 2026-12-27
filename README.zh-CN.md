@@ -4,19 +4,20 @@
 
 `dblens-mcp` 是一个 Go 编写的 MySQL MCP server。它通过 stdio 暴露工具，默认只读；写入和 `EXPLAIN ANALYZE` 由显式能力开关授权，并生成有界的本地调用日志。
 
-> 当前范围：仅支持 MySQL 的 stdio MCP server。SQL 语法树解析、优化建议、打分和 Redis 支持是规划方向，尚未实现。
+> 当前范围：仅支持 MySQL 的 stdio MCP server。SQL 优化建议、打分和 Redis 支持是规划方向，尚未实现。
 
 ## 功能
 
 - 基于 `mcp-go` v1.10.0 的 MCP stdio 传输。
-- 默认只读；写入和 `EXPLAIN ANALYZE` 工具由显式能力开关授权。
+- 默认只读；写入和 `EXPLAIN ANALYZE` 工具由显式能力开关授权。写入分为两层：普通写入需要 `write`，高危语句还需要 `dangerous_write`。
 - 模式智能：`search_schema` 按关键词搜索表/字段名与注释；`get_schema_context` 一次获取最多 8 张表的结构。
-- SQL 护栏：只允许单语句，禁止可执行注释和服务端文件访问；`query` 拒绝 `EXPLAIN ANALYZE`。
+- SQL 护栏：每条语句都会被解析，按语句的结构而不是开头的词判断类型。只允许单语句，禁止服务端文件访问；`query` 拒绝带行锁的查询和 `EXPLAIN ANALYZE`。无法解析为一条 MySQL 语句的文本会被拒绝。
+- 数据库范围：未开启 `cross_database`（默认）时，语句只能访问配置中指定的数据库；`information_schema` 不受限制。
 - 支持直连 MySQL 或通过 SSH 跳板机连接（私钥或 agent）。
 - 严格 TOML 配置：未知字段启动失败；连接和 SSH 字段支持 `${ENV_VAR}`，缺失变量启动失败。
 - 结果三层限流：行数、单元格字符数、总字节数；通过 `truncation_reasons` 告诉调用方下一步怎么取。
-- 本地 JSONL 调用日志只记录有界元数据，不保存 SQL、结果值、凭据或原始错误。
-- 审计查看器可从 v2 日志生成 HTML 报告，展示返回大小和截断统计。
+- 本地 JSONL 调用日志只记录有界元数据，包括每次 SQL 调用的语句类型和风险等级，不保存 SQL、结果值、凭据或原始错误。
+- 审计查看器可从 v3 日志生成 HTML 报告，展示返回大小和截断统计。
 - MCP Server 模式下，stdout 只承载 MCP 协议消息，诊断信息写入 stderr。
 
 ## 环境要求
@@ -64,7 +65,7 @@ export DB_PASSWORD='your-password'
 | `search_schema` | 始终可用 | 按关键词搜索表/字段名及注释 |
 | `get_schema_context` | 始终可用 | 一次获取最多 8 张表的结构上下文 |
 | `query` | 始终可用 | 执行只读 SQL 查询 |
-| `execute` | `capabilities.write = true` | 执行写入 SQL |
+| `execute` | `capabilities.write = true`；高危语句还需要 `capabilities.dangerous_write = true` | 执行写入 SQL |
 | `explain` | `capabilities.explain_analyze = true` | 执行 `EXPLAIN ANALYZE`；查询会真实执行 |
 
 只有已开启的工具会被注册。未注册的工具会在到达处理器之前被拒绝。
@@ -100,7 +101,7 @@ export DB_PASSWORD='your-password'
 - 旧配置无需补键，重启后也会启用以下 `query` 专用默认值，单次请求不能覆盖：
   - `max_cell_chars = 1000`（0–100000 个 Unicode 码点；0 仅关闭文本截断）。
   - `max_result_bytes = 262144`（1024–16777216，不可关闭）。按 `content[0].text` 中业务 JSON 的 UTF-8 字节计，含转义和截断说明，不含 MCP 外层。
-- `[capabilities]`：`write` 和 `explain_analyze` 默认为 `false`。
+- `[capabilities]`：`write`、`dangerous_write`、`explain_analyze` 和 `cross_database` 默认为 `false`。`dangerous_write` 只在 `write` 开启时生效。未开启 `cross_database` 时，语句只能访问配置中指定的数据库（库名区分大小写）；`information_schema` 不受限制。
 - `[audit]`：默认目录为 `<home>/.dblens-mcp/audit`；`retention_days` 默认为 `30`。
 
 `audit.dir` 的相对路径以配置文件所在目录为基准。修改配置后需重启服务。
@@ -114,13 +115,15 @@ export DB_PASSWORD='your-password'
 每个到达工具处理器的调用，无论成功还是失败，都记录一条审计事件。字段：
 
 ```text
-v, timestamp, run_id, seq, client, source, tool, operation, rows,
+v, timestamp, run_id, seq, client, source, tool, operation, sql_risk, rows,
 duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated_cell_count
 ```
 
 ```json
-{"v":2,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0}
+{"v":3,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0}
 ```
+
+`sql_risk` 是语句的风险等级（`read_only`、`write` 或 `dangerous`）。语句没有风险等级时不记录，例如它无法被解析。
 
 这是本地操作历史，不是合规审计证据。它不会记录 SQL 原文、结果值、凭据或原始错误。写入失败只会在 stderr 告警，不会改变工具响应。
 
@@ -128,7 +131,7 @@ duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated
 
 ## 审计日志查看器
 
-**升级提示：** v0.3.0 查看器只读 v2 日志。混合目录会跳过其他版本，并在 stderr 和页面按版本显示跳过数。若检测到其他版本且没有有效 v2，退出码为 1，不生成、打开或覆盖报告。查看 v1 请使用 v0.2.0 查看器或已有 HTML；其他版本请使用匹配的查看器。`--version` 仅改变显示的程序版本。
+**升级提示：** v0.5.0 查看器只读 v3 日志。混合目录会跳过其他版本，并在 stderr 和页面按版本显示跳过数。若检测到其他版本且没有有效 v3，退出码为 1，不生成、打开或覆盖报告。查看 v1 请使用 v0.2.0 查看器或已有 HTML；查看 v2 请使用 v0.4.0 查看器；其他版本请使用匹配的查看器。`--version` 仅改变显示的程序版本。
 
 Events 的 Size 和 Truncated 筛选只适用于成功查询。打开详情可查看精确字节数、原因和计数。Statistics 的响应总量、均值和截断率也只统计成功查询，无样本时显示 `—`。
 
