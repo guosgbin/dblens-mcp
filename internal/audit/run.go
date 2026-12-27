@@ -116,6 +116,7 @@ func (c completion) event() event {
 		OK:         out.OK,
 		DurationMS: c.durationMS,
 		Operation:  out.Operation,
+		SQLRisk:    out.SQLRisk,
 		Error:      out.Error,
 	}
 	if t.tool == "query" && out.OK {

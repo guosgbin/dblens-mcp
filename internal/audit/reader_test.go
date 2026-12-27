@@ -27,7 +27,7 @@ func writeAuditFixture(t *testing.T, dir string, lines ...string) {
 
 func TestReadEventsParsesValidEvent(t *testing.T) {
 	dir := t.TempDir()
-	writeAuditFixture(t, dir, `{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`)
+	writeAuditFixture(t, dir, `{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`)
 
 	got, err := ReadEvents(dir)
 	if err != nil {
@@ -44,7 +44,7 @@ func TestReadEventsParsesValidEvent(t *testing.T) {
 // A not_found rejection is an ordinary failure record for the viewer, not a bad line.
 func TestReadEventsKeepsNotFoundFailure(t *testing.T) {
 	dir := t.TempDir()
-	writeAuditFixture(t, dir, `{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"describe_table","rows":0,"duration_ms":1,"ok":false,"error":"not_found"}`)
+	writeAuditFixture(t, dir, `{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"describe_table","rows":0,"duration_ms":1,"ok":false,"error":"not_found"}`)
 
 	got, err := ReadEvents(dir)
 	if err != nil {
@@ -73,8 +73,8 @@ func TestReadEventsDistinguishesEmptyAndMalformedFiles(t *testing.T) {
 func TestReadEventsCountsBadLines(t *testing.T) {
 	dir := t.TempDir()
 	writeAuditFixture(t, dir,
-		`{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"9619a1de-5f3a-4102-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
-		`{"v":2,"timestamp":"2026-12-20T22:34:13.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true,"extra":"bad"}`,
+		`{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"9619a1de-5f3a-4102-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
+		`{"v":3,"timestamp":"2026-12-20T22:34:13.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true,"extra":"bad"}`,
 		`not json`,
 	)
 
@@ -89,7 +89,7 @@ func TestReadEventsCountsBadLines(t *testing.T) {
 
 func TestReadEventsRejectsConditionalViolation(t *testing.T) {
 	dir := t.TempDir()
-	writeAuditFixture(t, dir, `{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":false,"error":"database_error"}`)
+	writeAuditFixture(t, dir, `{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":false,"error":"database_error"}`)
 
 	got, err := ReadEvents(dir)
 	if err != nil {
@@ -103,8 +103,8 @@ func TestReadEventsRejectsConditionalViolation(t *testing.T) {
 func TestReadEventsOrdersByTimestampThenSeq(t *testing.T) {
 	dir := t.TempDir()
 	writeAuditFixture(t, dir,
-		`{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
-		`{"v":2,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
+		`{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":2,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
+		`{"v":3,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
 	)
 
 	got, err := ReadEvents(dir)
@@ -113,6 +113,48 @@ func TestReadEventsOrdersByTimestampThenSeq(t *testing.T) {
 	}
 	if len(got.Events) != 2 || got.Events[0].Seq != 1 || got.Events[1].Seq != 2 {
 		t.Fatalf("unexpected order: %+v", got.Events)
+	}
+}
+
+// A version 3 event carries the risk level of the statement it records.
+func TestReadEventsParsesSQLRisk(t *testing.T) {
+	dir := t.TempDir()
+	writeAuditFixture(t, dir, `{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"execute","operation":"DROP","sql_risk":"dangerous","rows":0,"duration_ms":1,"ok":false,"error":"dangerous_write_rejected"}`)
+
+	got, err := ReadEvents(dir)
+	if err != nil || got.BadLines != 0 || len(got.Events) != 1 {
+		t.Fatalf("unexpected result: %+v, %v", got, err)
+	}
+	if e := got.Events[0]; e.SQLRisk != "dangerous" || e.Error != "dangerous_write_rejected" {
+		t.Fatalf("unexpected event: %+v", e)
+	}
+}
+
+// Version 2 records stay on disk as they are: the reader skips and counts them.
+func TestReadEventsSkipsVersionTwo(t *testing.T) {
+	dir := t.TempDir()
+	writeAuditFixture(t, dir, `{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`)
+
+	got, err := ReadEvents(dir)
+	if err != nil || got.BadLines != 0 || len(got.Events) != 0 || got.SkippedVersions[2] != 1 {
+		t.Fatalf("unexpected result: %+v, %v", got, err)
+	}
+}
+
+// A risk level that breaks its rules makes the record invalid.
+func TestReadEventsRejectsMisplacedSQLRisk(t *testing.T) {
+	const query = `{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"` + validRunID + `","seq":1,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":1,"ok":true,"truncated":false,"response_bytes":10,"truncation_reasons":[],"truncated_cell_count":0}`
+	const listing = `{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"` + validRunID + `","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`
+	dir := t.TempDir()
+	writeAuditFixture(t, dir,
+		strings.Replace(query, `"operation":"SELECT",`, `"operation":"SELECT","sql_risk":"extreme",`, 1),
+		query, // a successful query without its risk level
+		strings.Replace(listing, `"ok":true}`, `"ok":true,"sql_risk":"read_only"}`, 1),
+	)
+
+	got, err := ReadEvents(dir)
+	if err != nil || got.BadLines != 3 || len(got.Events) != 0 {
+		t.Fatalf("expected all lines rejected, got %+v, %v", got, err)
 	}
 }
 
@@ -131,7 +173,7 @@ func TestReadMixedVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := ReadEvents(dir)
-	if err != nil || got.BadLines != len(bad) || got.SkippedVersions[1] != 1 || got.SkippedVersions[7] != 1 || len(got.Events) != 4 || got.Events[0].Seq != 1 || got.Events[3].Seq != 5 {
+	if err != nil || got.BadLines != len(bad) || got.SkippedVersions[1] != 1 || got.SkippedVersions[2] != 1 || got.SkippedVersions[7] != 1 || len(got.Events) != 4 || got.Events[0].Seq != 1 || got.Events[3].Seq != 5 {
 		t.Fatalf("mixed: %+v, %v", got, err)
 	}
 	b, err := json.Marshal(got.Events[0])

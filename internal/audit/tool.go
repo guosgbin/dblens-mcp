@@ -17,6 +17,7 @@ type ToolCall struct {
 	attempt *attempt
 	tool    string
 	op      string
+	risk    string
 }
 
 // BeginToolCall opens one audit attempt directly from the SDK request. A nil
@@ -25,7 +26,8 @@ type ToolCall struct {
 func BeginToolCall(rec *Recorder, ctx context.Context, req mcp.CallToolRequest) *ToolCall {
 	sql, _ := req.GetArguments()["sql"].(string)
 	tool := req.Params.Name
-	tc := &ToolCall{tool: tool, op: operationFrom(tool, sql)}
+	op, risk := classifyCall(tool, sql)
+	tc := &ToolCall{tool: tool, op: op, risk: risk}
 	if rec == nil {
 		return tc
 	}
@@ -53,7 +55,7 @@ func (tc *ToolCall) Finish(result *mcp.CallToolResult) {
 			}
 		}
 	}
-	tc.attempt.finish(outcomeFrom(tc.tool, tc.op, text, isError))
+	tc.attempt.finish(outcomeFrom(tc.tool, tc.op, tc.risk, text, isError))
 }
 
 // FailPanic records an internal_error while preserving the operation label.
@@ -67,23 +69,27 @@ func (tc *ToolCall) FailPanic() {
 	})
 }
 
-// operationFrom derives the bounded SQL label for a tool call with the same
-// classification the tool layer bases its decision on.
-func operationFrom(tool, sql string) string {
+// classifyCall derives the bounded SQL label and risk level for a tool call
+// with the same classification the tool layer bases its decision on.
+func classifyCall(tool, sql string) (op, risk string) {
 	switch tool {
 	case "explain":
-		return "EXPLAIN_ANALYZE"
+		// The tool runs EXPLAIN ANALYZE over the caller's statement, so the
+		// label is fixed and the risk is that of the statement itself.
+		return "EXPLAIN_ANALYZE", sqlpolicy.Inspect(sql).Risk
 	case "query", "execute":
-		return sqlpolicy.Inspect(sql).Operation
+		d := sqlpolicy.Inspect(sql)
+		return d.Operation, d.Risk
 	}
-	return ""
+	return "", ""
 }
 
 // outcomeFrom builds the audit outcome from a tool result's text and error
 // flag. Only bounded fields cross into the audit record.
-func outcomeFrom(tool, op, text string, isError bool) outcome {
+func outcomeFrom(tool, op, level, text string, isError bool) outcome {
 	out := outcome{
 		Operation: safeOperation(op),
+		SQLRisk:   risk(level),
 		Error:     "internal_error",
 	}
 	if isError {

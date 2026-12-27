@@ -22,12 +22,12 @@ func TestToolFailureCategories(t *testing.T) {
 	s, mock, rec, dir := fixtureServer(t, cfg)
 	w := initializedWire(t, s, rec)
 	var want []expected
-	for _, tool := range []struct{ name, args, query, op string }{
-		{"execute", `{"sql":"UPDATE t SET n=1 WHERE id=1"}`, "UPDATE t SET n=1 WHERE id=1", "UPDATE"},
-		{"list_tables", `{}`, "SELECT TABLE_NAME, TABLE_TYPE, TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin > ? ORDER BY TABLE_NAME LIMIT ?", ""},
-		{"describe_table", `{"table":"t"}`, "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = ? ORDER BY ORDINAL_POSITION", ""},
-		{"explain", `{"sql":"SELECT 1"}`, "EXPLAIN ANALYZE SELECT 1", "EXPLAIN_ANALYZE"},
-		{"query", `{"sql":"SELECT 1"}`, "SELECT 1", "SELECT"},
+	for _, tool := range []struct{ name, args, query, op, risk string }{
+		{"execute", `{"sql":"UPDATE t SET n=1 WHERE id=1"}`, "UPDATE t SET n=1 WHERE id=1", "UPDATE", "write"},
+		{"list_tables", `{}`, "SELECT TABLE_NAME, TABLE_TYPE, TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin > ? ORDER BY TABLE_NAME LIMIT ?", "", ""},
+		{"describe_table", `{"table":"t"}`, "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = ? ORDER BY ORDINAL_POSITION", "", ""},
+		{"explain", `{"sql":"SELECT 1"}`, "EXPLAIN ANALYZE SELECT 1", "EXPLAIN_ANALYZE", "read_only"},
+		{"query", `{"sql":"SELECT 1"}`, "SELECT 1", "SELECT", "read_only"},
 	} {
 		for _, failure := range []struct {
 			err  error
@@ -52,7 +52,7 @@ func TestToolFailureCategories(t *testing.T) {
 			if _, ok := failure.err.(*mysql.MySQLError); ok && (!strings.Contains(text, "1054") || !strings.Contains(strings.ToLower(text), "unknown column")) {
 				t.Errorf("missing useful diagnostic: %s", text)
 			}
-			want = append(want, expected{tool.name, tool.op, failure.code, 0, nil})
+			want = append(want, expected{tool.name, tool.op, failure.code, 0, nil, tool.risk})
 		}
 	}
 	w.close(t)
@@ -151,12 +151,12 @@ func TestQueryFailureRecovery(t *testing.T) {
 			text := toolText(t, w.read(t), !ok)
 			if ok {
 				trunc := false
-				want = append(want, expected{"query", "SELECT", "", 3, &trunc})
+				want = append(want, expected{"query", "SELECT", "", 3, &trunc, "read_only"})
 			} else {
 				if !strings.HasPrefix(text, "["+tc.code+"]") || strings.Contains(text, `"rows"`) {
 					t.Fatalf("unexpected partial result: %s", text)
 				}
-				want = append(want, expected{"query", "SELECT", tc.code, 0, nil})
+				want = append(want, expected{"query", "SELECT", tc.code, 0, nil, "read_only"})
 			}
 		}
 	}

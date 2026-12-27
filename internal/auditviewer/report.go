@@ -36,22 +36,29 @@ type Result struct {
 	EmbeddedEvents int
 }
 
-// ErrIncompatibleVersion means an older or newer log was found without any usable v2 events.
+// ErrIncompatibleVersion means an older or newer log was found without any usable v3 events.
 var ErrIncompatibleVersion = errors.New("no supported audit events")
 
+// versionWarning lists the records skipped for having another format
+// version and names the program version whose viewer can open each older one.
 func versionWarning(skipped map[int]int) string {
 	if len(skipped) == 0 {
 		return ""
 	}
 	var counts []string
+	other := false
 	for _, v := range slices.Sorted(maps.Keys(skipped)) {
 		counts = append(counts, fmt.Sprintf("v%d: %d", v, skipped[v]))
+		other = other || (v != 1 && v != 2)
 	}
-	msg := "Only audit v2 is supported. Skipped " + strings.Join(counts, ", ") + "."
+	msg := "Only audit v3 is supported. Skipped " + strings.Join(counts, ", ") + "."
 	if skipped[1] > 0 {
 		msg += " For v1, use the v0.2.0 Viewer or an existing HTML report."
 	}
-	if len(skipped) > 1 || skipped[1] == 0 {
+	if skipped[2] > 0 {
+		msg += " For v2, use the v0.4.0 Viewer or an existing HTML report."
+	}
+	if other {
 		msg += " For other versions, use a matching Viewer."
 	}
 	return msg

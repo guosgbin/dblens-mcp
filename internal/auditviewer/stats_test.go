@@ -79,7 +79,7 @@ func TestQuerySummary(t *testing.T) {
 	events := make([]audit.Event, 257)
 	for i := range events {
 		cut := i%2 == 0
-		events[i] = audit.Event{V: 2, Tool: "query", OK: true, ResponseBytes: 1 << 24, Truncated: &cut}
+		events[i] = audit.Event{V: 3, Tool: "query", OK: true, ResponseBytes: 1 << 24, Truncated: &cut}
 	}
 	for _, tc := range []struct {
 		events             []audit.Event

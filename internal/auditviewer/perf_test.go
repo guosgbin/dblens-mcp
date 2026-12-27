@@ -23,7 +23,7 @@ func TestAuditViewerHandles100MB(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := bufio.NewWriter(f)
-	line := `{"v":2,"timestamp":"2026-12-20T22:00:00.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":60,"truncation_reasons":[],"truncated_cell_count":0}` + "\n"
+	line := `{"v":3,"timestamp":"2026-12-20T22:00:00.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":60,"truncation_reasons":[],"truncated_cell_count":0}` + "\n"
 	for written := 0; written < 100<<20; written += len(line) {
 		if _, err := w.WriteString(line); err != nil {
 			t.Fatal(err)

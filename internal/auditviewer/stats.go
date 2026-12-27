@@ -71,7 +71,7 @@ func buildSummary(events []audit.Event) summaryStatistics {
 		total += d
 		if !e.OK {
 			s.Errors++
-		} else if e.V == 2 && e.Tool == "query" {
+		} else if e.V == 3 && e.Tool == "query" {
 			s.Queries++
 			s.ResponseBytes += int64(e.ResponseBytes)
 			if *e.Truncated {

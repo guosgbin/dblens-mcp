@@ -16,8 +16,8 @@ func writeViewerFixture(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	lines := []string{
-		`{"v":2,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
-		`{"v":2,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":88,"truncation_reasons":[],"truncated_cell_count":0}`,
+		`{"v":3,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`,
+		`{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":88,"truncation_reasons":[],"truncated_cell_count":0}`,
 		`not json`,
 	}
 	if err := os.WriteFile(filepath.Join(day, "dblens-mcp-test.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
@@ -62,6 +62,9 @@ func TestAuditViewerGeneratesReportWithDataAndCounts(t *testing.T) {
 		`"ClientCounts":[`,
 		`"SourceCounts":[`,
 		`"RunCounts":[`,
+		// Each event's risk level is embedded and gets its own column.
+		`"sql_risk":"read_only"`,
+		`<span data-design-text-token="label-sm">Risk</span>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("report missing %q", want)
@@ -210,6 +213,14 @@ func TestVersionDiagnosticsBeforeOutput(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(opts.Output)); !os.IsNotExist(err) {
 		t.Error("created output directory")
 	}
+	// Logs written by v0.4.0 alone are refused the same way, with their own guidance.
+	if err := os.WriteFile(file, []byte("{\"v\":2,\"data\":\"SECRET\"}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Generate(opts); !errors.Is(err, ErrIncompatibleVersion) || !strings.Contains(err.Error(), "v2: 1") ||
+		!strings.Contains(err.Error(), "v0.4.0") || strings.Contains(err.Error(), "SECRET") {
+		t.Errorf("unexpected version error: %v", err)
+	}
 	if err := os.WriteFile(file, mixed, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -218,8 +229,26 @@ func TestVersionDiagnosticsBeforeOutput(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	html, err := os.ReadFile(opts.Output)
-	if err != nil || !strings.Contains(string(html), "v0.2.0") || !strings.Contains(string(html), `id="version-warning"`) {
+	if err != nil || !strings.Contains(string(html), "v0.2.0") || !strings.Contains(string(html), "v0.4.0") ||
+		!strings.Contains(string(html), `id="version-warning"`) {
 		t.Error("missing warning", err)
+	}
+}
+
+// The notice names the program version whose viewer can open each older format.
+func TestVersionWarningNamesMatchingViewers(t *testing.T) {
+	cases := []struct {
+		skipped map[int]int
+		want    string
+	}{
+		{map[int]int{10: 1, 2: 3, 1: 2}, "Only audit v3 is supported. Skipped v1: 2, v2: 3, v10: 1. For v1, use the v0.2.0 Viewer or an existing HTML report. For v2, use the v0.4.0 Viewer or an existing HTML report. For other versions, use a matching Viewer."},
+		{map[int]int{2: 1}, "Only audit v3 is supported. Skipped v2: 1. For v2, use the v0.4.0 Viewer or an existing HTML report."},
+		{map[int]int{1: 1}, "Only audit v3 is supported. Skipped v1: 1. For v1, use the v0.2.0 Viewer or an existing HTML report."},
+	}
+	for _, tc := range cases {
+		if got := versionWarning(tc.skipped); got != tc.want {
+			t.Errorf("versionWarning(%v) = %q, want %q", tc.skipped, got, tc.want)
+		}
 	}
 }
 

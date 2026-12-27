@@ -164,7 +164,7 @@ func TestAuditE2E(t *testing.T) {
 			OK                                     bool
 			Truncated                              *bool
 		}
-		if err := json.Unmarshal(line, &e); err != nil || e.V != 2 || e.Seq != i+1 ||
+		if err := json.Unmarshal(line, &e); err != nil || e.V != 3 || e.Seq != i+1 ||
 			e.Client != "e2e-client" || e.Source != "e2e-source" || e.RunID == "" || filepath.Base(path) != "dblens-mcp-"+e.RunID+".jsonl" {
 			t.Fatalf("invalid audit envelope: %s (%v)", line, err)
 		}

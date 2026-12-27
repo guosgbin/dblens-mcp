@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-const currentVersion = 2
+const currentVersion = 3
 
 const timestampLayout = "2006-01-02T15:04:05.000Z"
 
@@ -27,6 +27,7 @@ type outcome struct {
 	ResponseBytes int
 	Reasons       []string
 	CellCount     int
+	SQLRisk       risk
 	Error         errorCode
 }
 
@@ -70,14 +71,21 @@ func (o outcome) validForTool(tool string) bool {
 	} else if o.Truncated || o.ResponseBytes != 0 || o.Reasons != nil || o.CellCount != 0 {
 		return false
 	}
+	if !o.SQLRisk.valid() {
+		return false
+	}
 	// Bound SQL is required for successful SQL tools and optional for failed
 	// calls. Lookup failures and metadata tools cannot establish SQL intent.
 	switch tool {
 	case "query", "execute", "explain":
 		if o.Operation == "" {
-			return !o.OK
+			return !o.OK && o.SQLRisk == ""
 		}
 		if o.Error == "unknown_tool" || o.Error == "tool_disabled" {
+			return false
+		}
+		// A successful call passed the SQL policy, so its risk level is known.
+		if o.OK && o.SQLRisk == "" {
 			return false
 		}
 		if tool == "explain" {
@@ -85,11 +93,11 @@ func (o outcome) validForTool(tool string) bool {
 		}
 		return o.Operation.valid()
 	default:
-		return o.Operation == ""
+		return o.Operation == "" && o.SQLRisk == ""
 	}
 }
 
-// event is the closed v2 wire format. A nil Truncated means not applicable,
+// event is the closed v3 wire format. A nil Truncated means not applicable,
 // whereas a successful query must explicitly encode even a false value.
 type event struct {
 	V             int       `json:"v"`
@@ -100,6 +108,7 @@ type event struct {
 	Source        string    `json:"source"`
 	Tool          string    `json:"tool"`
 	Operation     operation `json:"operation,omitempty"`
+	SQLRisk       risk      `json:"sql_risk,omitempty"`
 	Rows          int64     `json:"rows"`
 	DurationMS    int64     `json:"duration_ms"`
 	OK            bool      `json:"ok"`
@@ -134,6 +143,7 @@ func (e event) valid() bool {
 		Error:         e.Error,
 		ResponseBytes: e.ResponseBytes,
 		Reasons:       e.Reasons,
+		SQLRisk:       e.SQLRisk,
 	}
 	if queryOK {
 		o.Truncated = *e.Truncated

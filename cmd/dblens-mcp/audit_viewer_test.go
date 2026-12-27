@@ -85,7 +85,7 @@ func TestAuditViewerCLI(t *testing.T) {
 }
 
 func TestAuditViewerEmbedLimits(t *testing.T) {
-	const event = `{"v":2,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`
+	const event = `{"v":3,"timestamp":"2026-12-20T22:34:11.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"list_tables","rows":2,"duration_ms":1,"ok":true}`
 	const fit = (1 << 20) / len(event)
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "events.jsonl"), bytes.Repeat([]byte(event+"\n"), fit+1), 0o600); err != nil {
@@ -141,8 +141,11 @@ func TestAuditVersionCLI(t *testing.T) {
 		var diag bytes.Buffer
 		cmd.Stderr = &diag
 		out, err := cmd.Output()
-		if !strings.Contains(diag.String(), "v1: 1") || !strings.Contains(diag.String(), "v0.2.0") || !strings.Contains(diag.String(), "v2") {
-			t.Errorf("missing version guidance: %s", &diag)
+		// mixed.jsonl holds one v1 and one v2 record; the only-old case holds just v1.
+		guidance := diag.String()
+		if !strings.Contains(guidance, "v1: 1") || !strings.Contains(guidance, "v0.2.0") ||
+			strings.Contains(guidance, "v2: 1") != !onlyOld || strings.Contains(guidance, "v0.4.0") != !onlyOld {
+			t.Errorf("missing version guidance: %s", guidance)
 		}
 		html, readErr := os.ReadFile(path)
 		if readErr != nil {

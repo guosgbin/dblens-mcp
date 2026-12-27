@@ -86,10 +86,10 @@ func TestAuditRedaction(t *testing.T) {
 	w.close(t)
 	rec.Close() // drain before reading the file
 
-	// Every record must pass the v2 schema and carry only bounded values.
+	// Every record must pass the v3 schema and carry only bounded values.
 	compiler := jsonschema.NewCompiler()
 	compiler.AssertFormat()
-	schema, err := compiler.Compile("../audit/testdata/audit-v2.schema.json")
+	schema, err := compiler.Compile("../audit/testdata/audit-v3.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}

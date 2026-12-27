@@ -498,6 +498,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                       <span id="sort-operation" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
                     </button>
                   </th>
+                  <th scope="col" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
+                    <span data-design-text-token="label-sm">Risk</span>
+                  </th>
                   <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap text-right">
                     <button type="button" onclick="sortBy(&#39;rows&#39;)" class="inline-flex items-center justify-end gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
                       <span data-design-text-token="label-sm">Rows</span>
@@ -2180,7 +2183,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       if (pageRows.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="11" class="px-md py-xl text-center">
+            <td colspan="12" class="px-md py-xl text-center">
               <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">${AUDIT_EVENTS.length ? 'No audit events match the active filters.' : 'No event details available.'}</span>
             </td>
           </tr>`;
@@ -2216,6 +2219,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-md">${esc(row.source)}</span></td>
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.tool)}</span></td>
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${esc(row.operation || '-')}</span></td>
+<td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${esc(row.sql_risk || '-')}</span></td>
             <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.rows)}</span>${truncTag}</td>
             <td class="px-sm py-sm whitespace-nowrap text-right font-mono text-mono-md tabular-nums">${formatBytes(row.response_bytes)}</td>
             <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.duration_ms)} ms</span></td>

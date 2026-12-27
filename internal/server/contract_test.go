@@ -34,6 +34,7 @@ type expected struct {
 	tool, operation, code string
 	rows                  int64
 	truncated             *bool
+	risk                  string // sql_risk, when the record carries one
 }
 
 func TestAuditContract(t *testing.T) {
@@ -105,7 +106,7 @@ func TestAuditContract(t *testing.T) {
 		}
 		read("SELECT 1", rows)
 		truncated := n > 1000
-		reply := call("query", `{"sql":"SELECT 1"}`, expected{"query", "SELECT", "", 1000, &truncated})
+		reply := call("query", `{"sql":"SELECT 1"}`, expected{"query", "SELECT", "", 1000, &truncated, "read_only"})
 		var result struct {
 			Content []struct{ Text string }
 			Payload struct {
@@ -123,7 +124,7 @@ func TestAuditContract(t *testing.T) {
 	}
 	const affected int64 = 1<<54 + 1
 	mock.ExpectExec("UPDATE t SET n=1 WHERE id=1").WillReturnResult(sqlmock.NewResult(0, affected))
-	call("execute", `{"sql":"UPDATE t SET n=1 WHERE id=1"}`, expected{"execute", "UPDATE", "", affected, nil})
+	call("execute", `{"sql":"UPDATE t SET n=1 WHERE id=1"}`, expected{"execute", "UPDATE", "", affected, nil, "write"})
 	checkText := func(r fixtureReply, want string) {
 		t.Helper()
 		if got := toolText(t, r, false); got != want {
@@ -131,44 +132,44 @@ func TestAuditContract(t *testing.T) {
 		}
 	}
 	read("EXPLAIN ANALYZE SELECT 1", sqlmock.NewRows([]string{"plan"}).AddRow("fixture"))
-	checkText(call("explain", `{"sql":"SELECT 1"}`, expected{"explain", "EXPLAIN_ANALYZE", "", 1, nil}), `{"plan":[{"plan":"fixture"}]}`)
+	checkText(call("explain", `{"sql":"SELECT 1"}`, expected{"explain", "EXPLAIN_ANALYZE", "", 1, nil, "read_only"}), `{"plan":[{"plan":"fixture"}]}`)
 	read("SELECT TABLE_NAME, TABLE_TYPE, TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin > ? ORDER BY TABLE_NAME LIMIT ?", sqlmock.NewRows([]string{"TABLE_NAME", "TABLE_TYPE", "TABLE_COMMENT"}).AddRow("a", "BASE TABLE", "A表").AddRow("b", "VIEW", ""), "", 2)
-	checkText(call("list_tables", `{"limit":1}`, expected{"list_tables", "", "", 1, nil}), `{"tables":[{"name":"a","type":"BASE TABLE","comment":"A表"}],"next_cursor":"a","has_more":true,"comment_budget_exhausted":false}`)
+	checkText(call("list_tables", `{"limit":1}`, expected{"list_tables", "", "", 1, nil, ""}), `{"tables":[{"name":"a","type":"BASE TABLE","comment":"A表"}],"next_cursor":"a","has_more":true,"comment_budget_exhausted":false}`)
 	read("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = ? ORDER BY ORDINAL_POSITION", sqlmock.NewRows([]string{"COLUMN_NAME", "COLUMN_TYPE", "IS_NULLABLE", "COLUMN_DEFAULT", "COLUMN_KEY", "EXTRA", "COLUMN_COMMENT"}).AddRow("n", "int", "NO", nil, "PRI", "", ""), "t")
 	read("SELECT INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = ? ORDER BY INDEX_NAME, SEQ_IN_INDEX", sqlmock.NewRows([]string{"INDEX_NAME", "COLUMN_NAME", "NON_UNIQUE"}).AddRow("i", "n", 0), "t")
 	read("SELECT CONSTRAINT_NAME, COLUMN_NAME, REFERENCED_TABLE_NAME, REFERENCED_COLUMN_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = ? AND REFERENCED_TABLE_NAME IS NOT NULL ORDER BY CONSTRAINT_NAME, ORDINAL_POSITION", sqlmock.NewRows([]string{"CONSTRAINT_NAME", "COLUMN_NAME", "REFERENCED_TABLE_NAME", "REFERENCED_COLUMN_NAME"}), "t")
 	read("SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = ?", sqlmock.NewRows([]string{"TABLE_COMMENT"}), "t")
-	checkText(call("describe_table", `{"table":"t"}`, expected{"describe_table", "", "", 1, nil}), `{"columns":[{"name":"n","type":"int","nullable":false,"default":null,"key":"PRI","extra":"","comment":""}],"indexes":[{"name":"i","unique":true,"columns":["n"]}],"table_comment":"","foreign_keys":[],"comment_budget_exhausted":false}`)
+	checkText(call("describe_table", `{"table":"t"}`, expected{"describe_table", "", "", 1, nil, ""}), `{"columns":[{"name":"n","type":"int","nullable":false,"default":null,"key":"PRI","extra":"","comment":""}],"indexes":[{"name":"i","unique":true,"columns":["n"]}],"table_comment":"","foreign_keys":[],"comment_budget_exhausted":false}`)
 	// A missing table stays not_found in the audit instead of being recorded as internal_error.
 	read("SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = ? ORDER BY ORDINAL_POSITION", sqlmock.NewRows([]string{"COLUMN_NAME", "COLUMN_TYPE", "IS_NULLABLE", "COLUMN_DEFAULT", "COLUMN_KEY", "EXTRA", "COLUMN_COMMENT"}), "nope")
-	call("describe_table", `{"table":"nope"}`, expected{"describe_table", "", "not_found", 0, nil})
+	call("describe_table", `{"table":"nope"}`, expected{"describe_table", "", "not_found", 0, nil, ""})
 	read("SELECT TABLE_NAME, NULL AS COLUMN_NAME, 'table_name' AS hit_class, TABLE_NAME AS matched_text FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(LOWER(TABLE_NAME) USING utf8mb4) LIKE CONCAT('%', ?, '%') UNION ALL SELECT TABLE_NAME, NULL, 'table_comment', LEFT(TABLE_COMMENT, 500) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(LOWER(TABLE_COMMENT) USING utf8mb4) LIKE CONCAT('%', ?, '%') UNION ALL SELECT t.TABLE_NAME, c.COLUMN_NAME, 'column_name', c.COLUMN_NAME FROM information_schema.TABLES t JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_SCHEMA = DATABASE() AND CONVERT(LOWER(c.COLUMN_NAME) USING utf8mb4) LIKE CONCAT('%', ?, '%') UNION ALL SELECT t.TABLE_NAME, c.COLUMN_NAME, 'column_comment', LEFT(c.COLUMN_COMMENT, 500) FROM information_schema.TABLES t JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME WHERE t.TABLE_SCHEMA = DATABASE() AND CONVERT(LOWER(c.COLUMN_COMMENT) USING utf8mb4) LIKE CONCAT('%', ?, '%') ORDER BY TABLE_NAME, COLUMN_NAME, hit_class LIMIT ?",
 		sqlmock.NewRows([]string{"TABLE_NAME", "COLUMN_NAME", "hit_class", "matched_text"}).
 			AddRow("t", nil, "table_name", "t").
 			AddRow("t", "n", "column_name", "n"), "n", "n", "n", "n", 31)
-	checkText(call("search_schema", `{"keyword":"n"}`, expected{"search_schema", "", "", 2, nil}), `{"matches":[{"table":"t","hit":"table_name","text":"t"},{"table":"t","column":"n","hit":"column_name","text":"n"}],"truncated":false,"comment_budget_exhausted":false}`)
+	checkText(call("search_schema", `{"keyword":"n"}`, expected{"search_schema", "", "", 2, nil, ""}), `{"matches":[{"table":"t","hit":"table_name","text":"t"},{"table":"t","column":"n","hit":"column_name","text":"n"}],"truncated":false,"comment_budget_exhausted":false}`)
 	read("SELECT TABLE_NAME, TABLE_TYPE, TABLE_COMMENT, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(LOWER(TABLE_NAME) USING utf8mb4) IN (?)", sqlmock.NewRows([]string{"TABLE_NAME", "TABLE_TYPE", "TABLE_COMMENT", "ENGINE"}).AddRow("t", "BASE TABLE", "", "InnoDB"), "t")
 	read("SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(LOWER(TABLE_NAME) USING utf8mb4) IN (?) ORDER BY TABLE_NAME, ORDINAL_POSITION", sqlmock.NewRows([]string{"TABLE_NAME", "COLUMN_NAME", "COLUMN_TYPE", "IS_NULLABLE", "COLUMN_DEFAULT", "COLUMN_KEY", "EXTRA", "COLUMN_COMMENT"}).AddRow("t", "n", "int", "NO", nil, "PRI", "", ""), "t")
-	checkText(call("get_schema_context", `{"tables":["t"]}`, expected{"get_schema_context", "", "", 1, nil}), `{"tables":[{"name":"t","type":"BASE TABLE","comment":"","engine":"InnoDB","columns":[{"name":"n","type":"int","nullable":false,"default":null,"key":"PRI","extra":"","comment":""}]}],"missing":[],"truncated":false,"comment_budget_exhausted":false}`)
+	checkText(call("get_schema_context", `{"tables":["t"]}`, expected{"get_schema_context", "", "", 1, nil, ""}), `{"tables":[{"name":"t","type":"BASE TABLE","comment":"","engine":"InnoDB","columns":[{"name":"n","type":"int","nullable":false,"default":null,"key":"PRI","extra":"","comment":""}]}],"missing":[],"truncated":false,"comment_budget_exhausted":false}`)
 
 	// Policy rejections keep their operation labels.
 	// The query tool refuses every write; each record keeps the risk level it was refused for.
-	for _, tc := range []struct{ sql, operation string }{
-		{"INSERT INTO t VALUES (1)", "INSERT"}, {"UPDATE t SET n=1", "UPDATE"}, {"DELETE FROM t", "DELETE"},
-		{"REPLACE INTO t VALUES (1)", "REPLACE"}, {"CREATE TABLE t (n int)", "CREATE"},
-		{"ALTER TABLE t ADD n int", "ALTER"}, {"DROP TABLE t", "DROP"},
-		{"TRUNCATE TABLE t", "TRUNCATE"}, {"RENAME TABLE t TO b", "RENAME"},
-		{"EXPLAIN ANALYZE SELECT 1", "EXPLAIN_ANALYZE"},
+	for _, tc := range []struct{ sql, operation, risk string }{
+		{"INSERT INTO t VALUES (1)", "INSERT", "write"}, {"UPDATE t SET n=1", "UPDATE", "dangerous"}, {"DELETE FROM t", "DELETE", "dangerous"},
+		{"REPLACE INTO t VALUES (1)", "REPLACE", "dangerous"}, {"CREATE TABLE t (n int)", "CREATE", "dangerous"},
+		{"ALTER TABLE t ADD n int", "ALTER", "dangerous"}, {"DROP TABLE t", "DROP", "dangerous"},
+		{"TRUNCATE TABLE t", "TRUNCATE", "dangerous"}, {"RENAME TABLE t TO b", "RENAME", "dangerous"},
+		{"EXPLAIN ANALYZE SELECT 1", "EXPLAIN_ANALYZE", "read_only"},
 	} {
-		call("query", `{"sql":`+strconv.Quote(tc.sql)+`}`, expected{"query", tc.operation, "read_only_violation", 0, nil})
+		call("query", `{"sql":`+strconv.Quote(tc.sql)+`}`, expected{"query", tc.operation, "read_only_violation", 0, nil, tc.risk})
 	}
 	for _, tc := range []struct{ sql, operation string }{
 		{"SHOW TABLES", "SHOW"}, {"DESC t", "DESCRIBE"}, {"EXPLAIN SELECT 1", "EXPLAIN"},
 		{"WITH a AS (SELECT 1) SELECT * FROM a", "SELECT"},
 	} {
-		call("execute", `{"sql":`+strconv.Quote(tc.sql)+`}`, expected{"execute", tc.operation, "read_only_violation", 0, nil})
+		call("execute", `{"sql":`+strconv.Quote(tc.sql)+`}`, expected{"execute", tc.operation, "read_only_violation", 0, nil, "read_only"})
 	}
-	call("query", `{"sql":"SELECT 1; DELETE FROM t"}`, expected{"query", "OTHER", "multi_statement_rejected", 0, nil})
+	call("query", `{"sql":"SELECT 1; DELETE FROM t"}`, expected{"query", "OTHER", "multi_statement_rejected", 0, nil, ""})
 
 	// The policy reads the whole statement, so these are refused before the
 	// database is involved: no query is expected from the mock for either.
@@ -179,18 +180,18 @@ func TestAuditContract(t *testing.T) {
 		}
 	}
 	checkRejected(call("query", `{"sql":"SELECT * FROM t WHERE n = 1 FOR UPDATE"}`,
-		expected{"query", "SELECT", "read_only_violation", 0, nil}),
+		expected{"query", "SELECT", "read_only_violation", 0, nil, "dangerous"}),
 		"[read_only_violation] only read-only statements are accepted")
 	// A statement with no risk level leaves sql_risk out of its record.
-	checkRejected(call("query", `{"sql":"SELCT 1"}`, expected{"query", "OTHER", "internal_error", 0, nil}),
+	checkRejected(call("query", `{"sql":"SELCT 1"}`, expected{"query", "OTHER", "unparseable_sql", 0, nil, ""}),
 		"[unparseable_sql] statement is not valid MySQL syntax or is not supported")
 	// TABLE and WITH are ordinary read-only queries.
 	notTruncated := false
 	read("TABLE t", sqlmock.NewRows([]string{"n"}).AddRow(1))
-	call("query", `{"sql":"TABLE t"}`, expected{"query", "SELECT", "", 1, &notTruncated})
+	call("query", `{"sql":"TABLE t"}`, expected{"query", "SELECT", "", 1, &notTruncated, "read_only"})
 	read("WITH a AS (SELECT 1) SELECT * FROM a", sqlmock.NewRows([]string{"1"}).AddRow(1))
-	call("query", `{"sql":"WITH a AS (SELECT 1) SELECT * FROM a"}`, expected{"query", "SELECT", "", 1, &notTruncated})
-	call("query", `{"sql":42}`, expected{"query", "", "invalid_input", 0, nil})
+	call("query", `{"sql":"WITH a AS (SELECT 1) SELECT * FROM a"}`, expected{"query", "SELECT", "", 1, &notTruncated, "read_only"})
+	call("query", `{"sql":42}`, expected{"query", "", "invalid_input", 0, nil, ""})
 
 	// Calls the SDK rejects before the handler: audited behavior is "none".
 	w.send(t, rpcCall(nextID, "missing", `{}`))
@@ -217,17 +218,17 @@ func TestAuditContract(t *testing.T) {
 		mock.ExpectBegin()
 		mock.ExpectQuery("SELECT 2").WillReturnError(tc.cause)
 		mock.ExpectRollback()
-		call("query", `{"sql":"SELECT 2"}`, expected{"query", "SELECT", tc.code, 0, nil})
+		call("query", `{"sql":"SELECT 2"}`, expected{"query", "SELECT", tc.code, 0, nil, "read_only"})
 	}
 
 	// Result encoding failure.
 	mock.ExpectBegin()
 	mock.ExpectQuery("SELECT 3").WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(math.NaN()))
 	mock.ExpectRollback()
-	call("query", `{"sql":"SELECT 3"}`, expected{"query", "SELECT", "internal_error", 0, nil})
+	call("query", `{"sql":"SELECT 3"}`, expected{"query", "SELECT", "internal_error", 0, nil, "read_only"})
 
 	// TestStdioCancellation covers both numeric and string IDs with a barrier.
-	want = append(want, expected{"query", "SELECT", "cancelled", 0, nil})
+	want = append(want, expected{"query", "SELECT", "cancelled", 0, nil, "read_only"})
 	// The context is cancelled in middleware, so BeginTx fails before any
 	// driver activity; there are no mock expectations for this call.
 	w.send(t, `{"jsonrpc":"2.0","id":"c1","method":"tools/call","params":{"name":"query","arguments":{"sql":"SELECT 4"}}}`)
@@ -272,6 +273,8 @@ func TestPolicySwitches(t *testing.T) {
 		tool, sql string
 		reply     string // the rejection text; empty when the statement must run
 		operation string
+		code      string // the rejection category shown in the audit record
+		risk      string
 	}
 	const (
 		highRisk = "[dangerous_write_rejected] statement is high-risk and requires capabilities.dangerous_write = true"
@@ -288,39 +291,39 @@ func TestPolicySwitches(t *testing.T) {
 			name: "write only",
 			caps: config.Capabilities{Write: true},
 			steps: []step{
-				{"execute", "DROP TABLE t", highRisk, "DROP"},
-				{"execute", "DELETE FROM t", highRisk, "DELETE"},
-				{"execute", "SET @x = 1", never, "OTHER"},
-				{"execute", "CALL p()", never, "OTHER"},
+				{"execute", "DROP TABLE t", highRisk, "DROP", "dangerous_write_rejected", "dangerous"},
+				{"execute", "DELETE FROM t", highRisk, "DELETE", "dangerous_write_rejected", "dangerous"},
+				{"execute", "SET @x = 1", never, "OTHER", "read_only_violation", ""},
+				{"execute", "CALL p()", never, "OTHER", "read_only_violation", ""},
 			},
 		},
 		{
 			name: "write and dangerous_write",
 			caps: config.Capabilities{Write: true, DangerousWrite: true},
 			steps: []step{
-				{"execute", "DROP TABLE t", "", "DROP"},
-				{"execute", "DELETE FROM t", "", "DELETE"},
-				{"execute", "SET @x = 1", never, "OTHER"},
-				{"execute", "CALL p()", never, "OTHER"},
+				{"execute", "DROP TABLE t", "", "DROP", "", "dangerous"},
+				{"execute", "DELETE FROM t", "", "DELETE", "", "dangerous"},
+				{"execute", "SET @x = 1", never, "OTHER", "read_only_violation", ""},
+				{"execute", "CALL p()", never, "OTHER", "read_only_violation", ""},
 			},
 		},
 		{
 			name:     "cross_database off",
 			database: "Shop",
 			steps: []step{
-				{"query", "SELECT * FROM otherdb.t", cross, "SELECT"},
+				{"query", "SELECT * FROM otherdb.t", cross, "SELECT", "cross_database_rejected", "read_only"},
 				// The configured name is compared with regard to case.
-				{"query", "SELECT * FROM shop.orders", cross, "SELECT"},
-				{"query", "SELECT * FROM Shop.orders", "", "SELECT"},
-				{"query", "SHOW DATABASES", "", "SHOW"},
-				{"query", "SELECT * FROM INFORMATION_SCHEMA.TABLES", "", "SELECT"},
+				{"query", "SELECT * FROM shop.orders", cross, "SELECT", "cross_database_rejected", "read_only"},
+				{"query", "SELECT * FROM Shop.orders", "", "SELECT", "", "read_only"},
+				{"query", "SHOW DATABASES", "", "SHOW", "", "read_only"},
+				{"query", "SELECT * FROM INFORMATION_SCHEMA.TABLES", "", "SELECT", "", "read_only"},
 			},
 		},
 		{
 			name:     "cross_database on",
 			caps:     config.Capabilities{CrossDatabase: true},
 			database: "Shop",
-			steps:    []step{{"query", "SELECT * FROM otherdb.t", "", "SELECT"}},
+			steps:    []step{{"query", "SELECT * FROM otherdb.t", "", "SELECT", "", "read_only"}},
 		},
 	}
 	for _, tc := range cases {
@@ -369,7 +372,9 @@ func TestPolicySwitches(t *testing.T) {
 			}
 			for i, row := range rows {
 				s := tc.steps[i]
-				if row["tool"] != s.tool || row["ok"] != (s.reply == "") || row["operation"] != s.operation {
+				if row["tool"] != s.tool || row["ok"] != (s.reply == "") || row["operation"] != s.operation ||
+					!optionalAuditField(row, "error", s.code, s.code != "") ||
+					!optionalAuditField(row, "sql_risk", s.risk, s.risk != "") {
 					t.Errorf("%s: audit record %s, want tool %s ok %v operation %s", s.sql, row, s.tool, s.reply == "", s.operation)
 				}
 			}
@@ -495,7 +500,7 @@ func assertAuditFile(t *testing.T, dir string, want []expected) {
 	t.Helper()
 	compiler := jsonschema.NewCompiler()
 	compiler.AssertFormat()
-	schema, err := compiler.Compile("../audit/testdata/audit-v2.schema.json")
+	schema, err := compiler.Compile("../audit/testdata/audit-v3.schema.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,6 +518,7 @@ func assertAuditFile(t *testing.T, dir string, want []expected) {
 			row["seq"] != json.Number(strconv.Itoa(i+1)) ||
 			!optionalAuditField(row, "operation", w.operation, w.operation != "") ||
 			!optionalAuditField(row, "error", w.code, w.code != "") ||
+			!optionalAuditField(row, "sql_risk", w.risk, w.risk != "") ||
 			(w.truncated == nil && !optionalAuditField(row, "truncated", nil, false)) ||
 			(w.truncated != nil && !optionalAuditField(row, "truncated", *w.truncated, true)) {
 			t.Errorf("line %d: got %s, want %+v", i+1, row, w)
@@ -545,7 +551,7 @@ func TestAuditPanic(t *testing.T) {
 	}
 	w.close(t)
 	rec.Close()
-	assertAuditFile(t, dir, []expected{{"query", "SELECT", "internal_error", 0, nil}})
+	assertAuditFile(t, dir, []expected{{"query", "SELECT", "internal_error", 0, nil, ""}})
 }
 
 func toolText(t testing.TB, reply fixtureReply, failed bool) string {

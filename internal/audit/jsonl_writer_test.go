@@ -108,7 +108,7 @@ func TestFullQueueDoesNotRetainResultOrDuplicate(t *testing.T) {
 	// No consumer: a zero-capacity queue deterministically exercises the drop path.
 	rec := &Recorder{run: r, queue: make(chan completion), diag: diagnostics{out: &log, warned: map[string]bool{}}}
 	a := rec.begin("query", "demo")
-	out := outcomeFrom("query", "SELECT", `{"rows":[{"secret":"sensitive"}],"row_count":1,"truncated":false}`, false)
+	out := outcomeFrom("query", "SELECT", "read_only", `{"rows":[{"secret":"sensitive"}],"row_count":1,"truncated":false}`, false)
 	a.finish(out)
 	a.finish(out)
 	if st := rec.Stats(); st.Lost != 1 || st.Received != 1 || !bytes.Contains(log.Bytes(), []byte("queue_full")) || bytes.Contains(log.Bytes(), []byte("secret")) {
@@ -122,7 +122,7 @@ func TestMalformedQuerySummaryIsNotARecordedFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec.begin("query", "demo").finish(outcomeFrom("query", "SELECT", `{"rows":["private"]}`, false))
+	rec.begin("query", "demo").finish(outcomeFrom("query", "SELECT", "", `{"rows":["private"]}`, false))
 	if err := rec.Close(); err != nil {
 		t.Fatal(err)
 	}

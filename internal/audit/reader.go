@@ -16,7 +16,7 @@ import (
 const readerMaxLineBytes = 1 << 20
 
 // Event is the bounded audit record exposed to local readers. It is an
-// explicit projection of the v2 wire format, not a reflection-based copy.
+// explicit projection of the v3 wire format, not a reflection-based copy.
 type Event struct {
 	V             int      `json:"v"`
 	Timestamp     string   `json:"timestamp"`
@@ -26,6 +26,7 @@ type Event struct {
 	Source        string   `json:"source"`
 	Tool          string   `json:"tool"`
 	Operation     string   `json:"operation,omitempty"`
+	SQLRisk       string   `json:"sql_risk,omitempty"`
 	Rows          int64    `json:"rows"`
 	DurationMS    int64    `json:"duration_ms"`
 	OK            bool     `json:"ok"`
@@ -119,7 +120,7 @@ func (r *ReadResult) readFile(reader *bufio.Reader) error {
 	}
 }
 
-// Classify the envelope before applying the closed v2 field set. Older
+// Classify the envelope before applying the closed v3 field set. Older
 // versions are counted separately and never projected into the report.
 func (r *ReadResult) readLine(line []byte) bool {
 	var fields map[string]json.RawMessage
@@ -143,7 +144,7 @@ func (r *ReadResult) readLine(line []byte) bool {
 			if bytes.Equal(value, []byte(`""`)) {
 				return false
 			}
-		case "response_bytes", "truncated", "truncation_reasons", "truncated_cell_count":
+		case "sql_risk", "response_bytes", "truncated", "truncation_reasons", "truncated_cell_count":
 		default:
 			return false
 		}
@@ -169,6 +170,7 @@ func projectEvent(w event) Event {
 		Source:        w.Source,
 		Tool:          w.Tool,
 		Operation:     string(w.Operation),
+		SQLRisk:       string(w.SQLRisk),
 		Rows:          w.Rows,
 		DurationMS:    w.DurationMS,
 		OK:            w.OK,

@@ -108,7 +108,7 @@ func TestQueryLimits(t *testing.T) {
 				t.Fatal("row order changed")
 			}
 		}
-		want = append(want, expected{"query", "SELECT", "", int64(count), &trunc})
+		want = append(want, expected{"query", "SELECT", "", int64(count), &trunc, "read_only"})
 	}
 	for _, field := range []string{"max_rows", "timeout_secs"} {
 		for _, bad := range []string{"0", "-1", "1.5", "1e2", `"2"`, "true", "[]", "{}"} {
@@ -117,7 +117,7 @@ func TestQueryLimits(t *testing.T) {
 			if got := toolText(t, w.read(t), true); !strings.HasPrefix(got, "[invalid_input]") {
 				t.Errorf("%s: %s", args, got)
 			}
-			want = append(want, expected{"query", "SELECT", "invalid_input", 0, nil})
+			want = append(want, expected{"query", "SELECT", "invalid_input", 0, nil, "read_only"})
 		}
 	}
 	w.close(t)
