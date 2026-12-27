@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 
+	"github.com/guosgbin/dblens-mcp/internal/sqlpolicy"
 	"github.com/guosgbin/dblens-mcp/internal/store"
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -23,9 +24,9 @@ func newExplainTool() mcp.Tool {
 	)
 }
 
-func explain(st *store.Store) mcp.TypedToolHandlerFunc[explainReq] {
+func explain(st *store.Store, policy sqlpolicy.Policy) mcp.TypedToolHandlerFunc[explainReq] {
 	return func(ctx context.Context, _ mcp.CallToolRequest, req explainReq) (*mcp.CallToolResult, error) {
-		if category, err := validateSQL(ctx, toolExplain, req.SQL); err != nil {
+		if category, err := validateSQL(policy, toolExplain, req.SQL); err != nil {
 			return invalidInput(ctx, category, err), nil
 		}
 		// ANALYZE executes the statement, so validation above restricts input to read-only SQL.

@@ -70,7 +70,7 @@ func TestAuditShutdownWriteFailure(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	in.Write([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute","arguments":{"sql":"UPDATE t SET n=1"}}}` + "\n"))
+	in.Write([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute","arguments":{"sql":"UPDATE t SET n=1 WHERE id=1"}}}` + "\n"))
 	var response struct {
 		Result struct{ Content []struct{ Text string } }
 	}

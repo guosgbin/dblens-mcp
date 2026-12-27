@@ -19,6 +19,7 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/guosgbin/dblens-mcp/internal/audit"
+	"github.com/guosgbin/dblens-mcp/internal/config"
 	"github.com/guosgbin/dblens-mcp/internal/store"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -121,8 +122,8 @@ func TestAuditContract(t *testing.T) {
 		}
 	}
 	const affected int64 = 1<<54 + 1
-	mock.ExpectExec("UPDATE t SET n=1").WillReturnResult(sqlmock.NewResult(0, affected))
-	call("execute", `{"sql":"UPDATE t SET n=1"}`, expected{"execute", "UPDATE", "", affected, nil})
+	mock.ExpectExec("UPDATE t SET n=1 WHERE id=1").WillReturnResult(sqlmock.NewResult(0, affected))
+	call("execute", `{"sql":"UPDATE t SET n=1 WHERE id=1"}`, expected{"execute", "UPDATE", "", affected, nil})
 	checkText := func(r fixtureReply, want string) {
 		t.Helper()
 		if got := toolText(t, r, false); got != want {
@@ -151,6 +152,7 @@ func TestAuditContract(t *testing.T) {
 	checkText(call("get_schema_context", `{"tables":["t"]}`, expected{"get_schema_context", "", "", 1, nil}), `{"tables":[{"name":"t","type":"BASE TABLE","comment":"","engine":"InnoDB","columns":[{"name":"n","type":"int","nullable":false,"default":null,"key":"PRI","extra":"","comment":""}]}],"missing":[],"truncated":false,"comment_budget_exhausted":false}`)
 
 	// Policy rejections keep their operation labels.
+	// The query tool refuses every write; each record keeps the risk level it was refused for.
 	for _, tc := range []struct{ sql, operation string }{
 		{"INSERT INTO t VALUES (1)", "INSERT"}, {"UPDATE t SET n=1", "UPDATE"}, {"DELETE FROM t", "DELETE"},
 		{"REPLACE INTO t VALUES (1)", "REPLACE"}, {"CREATE TABLE t (n int)", "CREATE"},
@@ -162,11 +164,32 @@ func TestAuditContract(t *testing.T) {
 	}
 	for _, tc := range []struct{ sql, operation string }{
 		{"SHOW TABLES", "SHOW"}, {"DESC t", "DESCRIBE"}, {"EXPLAIN SELECT 1", "EXPLAIN"},
-		{"WITH a AS (SELECT 1) SELECT * FROM a", "OTHER"},
+		{"WITH a AS (SELECT 1) SELECT * FROM a", "SELECT"},
 	} {
 		call("execute", `{"sql":`+strconv.Quote(tc.sql)+`}`, expected{"execute", tc.operation, "read_only_violation", 0, nil})
 	}
 	call("query", `{"sql":"SELECT 1; DELETE FROM t"}`, expected{"query", "OTHER", "multi_statement_rejected", 0, nil})
+
+	// The policy reads the whole statement, so these are refused before the
+	// database is involved: no query is expected from the mock for either.
+	checkRejected := func(r fixtureReply, want string) {
+		t.Helper()
+		if got := toolText(t, r, true); got != want {
+			t.Errorf("got %s; want %s", got, want)
+		}
+	}
+	checkRejected(call("query", `{"sql":"SELECT * FROM t WHERE n = 1 FOR UPDATE"}`,
+		expected{"query", "SELECT", "read_only_violation", 0, nil}),
+		"[read_only_violation] only read-only statements are accepted")
+	// A statement with no risk level leaves sql_risk out of its record.
+	checkRejected(call("query", `{"sql":"SELCT 1"}`, expected{"query", "OTHER", "internal_error", 0, nil}),
+		"[unparseable_sql] statement is not valid MySQL syntax or is not supported")
+	// TABLE and WITH are ordinary read-only queries.
+	notTruncated := false
+	read("TABLE t", sqlmock.NewRows([]string{"n"}).AddRow(1))
+	call("query", `{"sql":"TABLE t"}`, expected{"query", "SELECT", "", 1, &notTruncated})
+	read("WITH a AS (SELECT 1) SELECT * FROM a", sqlmock.NewRows([]string{"1"}).AddRow(1))
+	call("query", `{"sql":"WITH a AS (SELECT 1) SELECT * FROM a"}`, expected{"query", "SELECT", "", 1, &notTruncated})
 	call("query", `{"sql":42}`, expected{"query", "", "invalid_input", 0, nil})
 
 	// Calls the SDK rejects before the handler: audited behavior is "none".
@@ -238,6 +261,120 @@ func TestAuditContract(t *testing.T) {
 	w2.close(t)
 	rec2.Close()
 	assertAuditFile(t, dir2, nil)
+}
+
+// TestPolicySwitches covers the two switches that widen the policy:
+// dangerous_write lets high-risk statements run, cross_database lets statements
+// name other databases. A rejected statement must not reach the database, so
+// no database expectation is set for it.
+func TestPolicySwitches(t *testing.T) {
+	type step struct {
+		tool, sql string
+		reply     string // the rejection text; empty when the statement must run
+		operation string
+	}
+	const (
+		highRisk = "[dangerous_write_rejected] statement is high-risk and requires capabilities.dangerous_write = true"
+		never    = "[read_only_violation] this statement type is not supported by any capability"
+		cross    = "[cross_database_rejected] statement accesses a database other than the configured one; enable cross_database to allow it"
+	)
+	cases := []struct {
+		name     string
+		caps     config.Capabilities
+		database string
+		steps    []step
+	}{
+		{
+			name: "write only",
+			caps: config.Capabilities{Write: true},
+			steps: []step{
+				{"execute", "DROP TABLE t", highRisk, "DROP"},
+				{"execute", "DELETE FROM t", highRisk, "DELETE"},
+				{"execute", "SET @x = 1", never, "OTHER"},
+				{"execute", "CALL p()", never, "OTHER"},
+			},
+		},
+		{
+			name: "write and dangerous_write",
+			caps: config.Capabilities{Write: true, DangerousWrite: true},
+			steps: []step{
+				{"execute", "DROP TABLE t", "", "DROP"},
+				{"execute", "DELETE FROM t", "", "DELETE"},
+				{"execute", "SET @x = 1", never, "OTHER"},
+				{"execute", "CALL p()", never, "OTHER"},
+			},
+		},
+		{
+			name:     "cross_database off",
+			database: "Shop",
+			steps: []step{
+				{"query", "SELECT * FROM otherdb.t", cross, "SELECT"},
+				// The configured name is compared with regard to case.
+				{"query", "SELECT * FROM shop.orders", cross, "SELECT"},
+				{"query", "SELECT * FROM Shop.orders", "", "SELECT"},
+				{"query", "SHOW DATABASES", "", "SHOW"},
+				{"query", "SELECT * FROM INFORMATION_SCHEMA.TABLES", "", "SELECT"},
+			},
+		},
+		{
+			name:     "cross_database on",
+			caps:     config.Capabilities{CrossDatabase: true},
+			database: "Shop",
+			steps:    []step{{"query", "SELECT * FROM otherdb.t", "", "SELECT"}},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := legacyConfig(t)
+			cfg.Capabilities = tc.caps
+			db, mock, err := sqlmock.New(sqlmock.QueryMatcherOption(sqlmock.QueryMatcherEqual))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer db.Close()
+			rec, dir := testAuditDir(t)
+			st := &store.Store{DB: db, Database: tc.database, MaxRows: cfg.Limits.MaxRows, Timeout: time.Second}
+			w := openAuditWire(t, NewServer(cfg, st, "switches", rec), rec)
+			w.send(t, initializeFrame(1, "switches"))
+			if reply := w.read(t); reply.Result == nil {
+				t.Fatal(string(reply.Error))
+			}
+			for i, s := range tc.steps {
+				if s.reply == "" {
+					if s.tool == "execute" {
+						mock.ExpectExec(s.sql).WillReturnResult(sqlmock.NewResult(0, 1))
+					} else {
+						mock.ExpectBegin()
+						mock.ExpectQuery(s.sql).WillReturnRows(sqlmock.NewRows([]string{"n"}).AddRow(1))
+						mock.ExpectCommit()
+					}
+				}
+				w.send(t, rpcCall(i+2, s.tool, `{"sql":`+strconv.Quote(s.sql)+`}`))
+				reply := w.read(t)
+				if reply.Result == nil {
+					t.Fatalf("%s: %s", s.sql, reply.Error)
+				}
+				if got := toolText(t, reply, s.reply != ""); s.reply != "" && got != s.reply {
+					t.Errorf("%s: got %s; want %s", s.sql, got, s.reply)
+				}
+			}
+			w.close(t)
+			rec.Close() // drain the async queue before reading the audit file
+			if err := mock.ExpectationsWereMet(); err != nil {
+				t.Fatal(err)
+			}
+			rows := auditLines(t, dir)
+			if len(rows) != len(tc.steps) {
+				t.Fatalf("audit records = %d, want %d", len(rows), len(tc.steps))
+			}
+			for i, row := range rows {
+				s := tc.steps[i]
+				if row["tool"] != s.tool || row["ok"] != (s.reply == "") || row["operation"] != s.operation {
+					t.Errorf("%s: audit record %s, want tool %s ok %v operation %s", s.sql, row, s.tool, s.reply == "", s.operation)
+				}
+			}
+		})
+	}
 }
 
 // openAuditWire starts the SDK stdio transport over pipes with audit middleware attached.

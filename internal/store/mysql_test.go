@@ -7,7 +7,31 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/guosgbin/dblens-mcp/internal/config"
 )
+
+// The store remembers the database it was opened for, whichever way the
+// config names it. The SQL policy limits statements to that database.
+func TestOpenKeepsDefaultDatabase(t *testing.T) {
+	dsn := &config.Config{}
+	dsn.Source.DSN = "u:p@tcp(127.0.0.1:3306)/Shop"
+	fields := &config.Config{}
+	fields.Source.Host, fields.Source.User, fields.Source.Database = "127.0.0.1", "u", "hr"
+	for _, tc := range []struct {
+		name string
+		cfg  *config.Config
+		want string
+	}{{"dsn", dsn, "Shop"}, {"fields", fields, "hr"}} {
+		st, err := Open(tc.cfg, nil)
+		if err != nil {
+			t.Fatalf("%s: Open: %v", tc.name, err)
+		}
+		if st.Database != tc.want {
+			t.Errorf("%s: Database = %q, want %q", tc.name, st.Database, tc.want)
+		}
+		st.Close()
+	}
+}
 
 func TestReadQueryTruncatesRows(t *testing.T) {
 	mockDB, mock, err := sqlmock.New()

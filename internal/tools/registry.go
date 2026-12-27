@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/guosgbin/dblens-mcp/internal/config"
+	"github.com/guosgbin/dblens-mcp/internal/sqlpolicy"
 	"github.com/guosgbin/dblens-mcp/internal/store"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -54,6 +55,12 @@ func enabledTools(cfg *config.Config) []string {
 
 // Only the derived tool set is registered, so unexposed tools cannot be called.
 func Register(s *server.MCPServer, cfg *config.Config, st *store.Store) {
+	// dangerous_write only matters once write has registered the execute tool.
+	policy := sqlpolicy.Policy{
+		DangerousWrite: cfg.Capabilities.Write && cfg.Capabilities.DangerousWrite,
+		CrossDatabase:  cfg.Capabilities.CrossDatabase,
+		Database:       st.Database,
+	}
 	for _, name := range enabledTools(cfg) {
 		switch name {
 		case toolListTables:
@@ -65,11 +72,11 @@ func Register(s *server.MCPServer, cfg *config.Config, st *store.Store) {
 		case toolSchemaContext:
 			s.AddTool(newSchemaContextTool(), newTypedToolHandler(schemaContext(st)))
 		case toolQuery:
-			s.AddTool(newQueryTool(), newTypedToolHandler(query(st, cfg.Limits.MaxCellChars, cfg.Limits.MaxResultBytes)))
+			s.AddTool(newQueryTool(), newTypedToolHandler(query(st, cfg.Limits.MaxCellChars, cfg.Limits.MaxResultBytes, policy)))
 		case toolExecute:
-			s.AddTool(newExecuteTool(), newTypedToolHandler(execute(st)))
+			s.AddTool(newExecuteTool(), newTypedToolHandler(execute(st, policy)))
 		case toolExplain:
-			s.AddTool(newExplainTool(), newTypedToolHandler(explain(st)))
+			s.AddTool(newExplainTool(), newTypedToolHandler(explain(st, policy)))
 		}
 	}
 }

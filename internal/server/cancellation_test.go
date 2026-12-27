@@ -23,7 +23,7 @@ func TestToolFailureCategories(t *testing.T) {
 	w := initializedWire(t, s, rec)
 	var want []expected
 	for _, tool := range []struct{ name, args, query, op string }{
-		{"execute", `{"sql":"UPDATE t SET n=1"}`, "UPDATE t SET n=1", "UPDATE"},
+		{"execute", `{"sql":"UPDATE t SET n=1 WHERE id=1"}`, "UPDATE t SET n=1 WHERE id=1", "UPDATE"},
 		{"list_tables", `{}`, "SELECT TABLE_NAME, TABLE_TYPE, TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin > ? ORDER BY TABLE_NAME LIMIT ?", ""},
 		{"describe_table", `{"table":"t"}`, "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, COLUMN_KEY, EXTRA, COLUMN_COMMENT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND CONVERT(TABLE_NAME USING utf8mb4) COLLATE utf8mb4_bin = ? ORDER BY ORDINAL_POSITION", ""},
 		{"explain", `{"sql":"SELECT 1"}`, "EXPLAIN ANALYZE SELECT 1", "EXPLAIN_ANALYZE"},

@@ -37,8 +37,27 @@ password = "${TEST_DB_PASSWORD}"
 	if cfg.Limits.MaxRows != 1000 || cfg.Limits.QueryTimeout != "10s" || cfg.Limits.PoolMaxConnections != 10 || cfg.Limits.MaxCellChars != 1000 || cfg.Limits.MaxResultBytes != 262144 {
 		t.Fatalf("wrong defaults: %+v", cfg.Limits)
 	}
-	if cfg.Capabilities.Write || cfg.Capabilities.ExplainAnalyze {
-		t.Fatal("high-risk switches must be off by default")
+	if cfg.Capabilities.Write || cfg.Capabilities.ExplainAnalyze ||
+		cfg.Capabilities.DangerousWrite || cfg.Capabilities.CrossDatabase {
+		t.Fatalf("high-risk switches must be off by default: %+v", cfg.Capabilities)
+	}
+}
+
+// dangerous_write and cross_database are optional switches. dangerous_write
+// without write is accepted at load time: the execute tool is then not
+// registered, so the switch simply has nothing to widen.
+func TestLoadCapabilitySwitches(t *testing.T) {
+	const base = "[source]\nhost='x'\ndatabase='d'\n[capabilities]\n"
+	cfg, err := Load(writeConfig(t, base+"write=true\ndangerous_write=true\ncross_database=true\n"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if !cfg.Capabilities.Write || !cfg.Capabilities.DangerousWrite || !cfg.Capabilities.CrossDatabase {
+		t.Fatalf("switches not loaded: %+v", cfg.Capabilities)
+	}
+	cfg, err = Load(writeConfig(t, base+"dangerous_write=true\n"))
+	if err != nil || cfg.Capabilities.Write || !cfg.Capabilities.DangerousWrite {
+		t.Fatalf("dangerous_write without write: %+v, %v", cfg.Capabilities, err)
 	}
 }
 
@@ -63,6 +82,7 @@ func TestLoadRejectsDangerousConfig(t *testing.T) {
 		{"huge ssh port", "[source]\nhost='x'\ndatabase='d'\n[source.ssh]\nhost='b'\nuser='u'\nkey='k'\nport=70000\n", "ssh.port"},
 		// The tool list was replaced by the write/explain_analyze switches; old configs must fail loudly.
 		{"removed tools list", "[source]\nhost='x'\ndatabase='d'\n[capabilities]\ntools=['query']\n", "check TOML syntax, field names and required environment variables"},
+		{"unknown capability", "[source]\nhost='x'\ndatabase='d'\n[capabilities]\nbogus=true\n", "check TOML syntax, field names and required environment variables"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

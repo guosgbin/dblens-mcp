@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/guosgbin/dblens-mcp/internal/sqlguard"
+	"github.com/guosgbin/dblens-mcp/internal/sqlpolicy"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
 )
@@ -25,10 +25,7 @@ type ToolCall struct {
 func BeginToolCall(rec *Recorder, ctx context.Context, req mcp.CallToolRequest) *ToolCall {
 	sql, _ := req.GetArguments()["sql"].(string)
 	tool := req.Params.Name
-	tc := &ToolCall{
-		tool: tool,
-		op:   operationFrom(tool, sql),
-	}
+	tc := &ToolCall{tool: tool, op: operationFrom(tool, sql)}
 	if rec == nil {
 		return tc
 	}
@@ -70,15 +67,14 @@ func (tc *ToolCall) FailPanic() {
 	})
 }
 
-// operationFrom derives the bounded SQL label for a tool call.
+// operationFrom derives the bounded SQL label for a tool call with the same
+// classification the tool layer bases its decision on.
 func operationFrom(tool, sql string) string {
 	switch tool {
 	case "explain":
 		return "EXPLAIN_ANALYZE"
 	case "query", "execute":
-		if sql != "" {
-			return sqlguard.Analyze(sql).Operation()
-		}
+		return sqlpolicy.Inspect(sql).Operation
 	}
 	return ""
 }

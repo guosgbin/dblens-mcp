@@ -15,9 +15,10 @@ import (
 type DialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 
 type Store struct {
-	DB      *sql.DB
-	MaxRows int
-	Timeout time.Duration
+	DB       *sql.DB
+	MaxRows  int
+	Timeout  time.Duration
+	Database string // Database is the default database of the connection.
 }
 
 func Open(cfg *config.Config, dial DialFunc) (*Store, error) {
@@ -37,9 +38,10 @@ func Open(cfg *config.Config, dial DialFunc) (*Store, error) {
 	sdb.SetMaxOpenConns(cfg.Limits.PoolMaxConnections)
 	timeout, _ := time.ParseDuration(cfg.Limits.QueryTimeout)
 	return &Store{
-		DB:      sdb,
-		MaxRows: cfg.Limits.MaxRows,
-		Timeout: timeout,
+		DB:       sdb,
+		MaxRows:  cfg.Limits.MaxRows,
+		Timeout:  timeout,
+		Database: mc.DBName,
 	}, nil
 }
 

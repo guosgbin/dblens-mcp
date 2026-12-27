@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/guosgbin/dblens-mcp/internal/sqlpolicy"
 	"github.com/guosgbin/dblens-mcp/internal/store"
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -25,9 +26,9 @@ func newQueryTool() mcp.Tool {
 	)
 }
 
-func query(st *store.Store, chars, budget int) mcp.TypedToolHandlerFunc[queryReq] {
+func query(st *store.Store, chars, budget int, policy sqlpolicy.Policy) mcp.TypedToolHandlerFunc[queryReq] {
 	return func(ctx context.Context, _ mcp.CallToolRequest, req queryReq) (*mcp.CallToolResult, error) {
-		if category, err := validateSQL(ctx, toolQuery, req.SQL); err != nil {
+		if category, err := validateSQL(policy, toolQuery, req.SQL); err != nil {
 			return invalidInput(ctx, category, err), nil
 		}
 		limit, ok := requestLimit(req.MaxRows, st.MaxRows)

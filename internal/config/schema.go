@@ -44,5 +44,7 @@ type Limits struct {
 
 type Capabilities struct {
 	Write          bool `toml:"write"`
+	DangerousWrite bool `toml:"dangerous_write"`
 	ExplainAnalyze bool `toml:"explain_analyze"`
+	CrossDatabase  bool `toml:"cross_database"`
 }

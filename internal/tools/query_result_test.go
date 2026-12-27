@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
+	"github.com/guosgbin/dblens-mcp/internal/sqlpolicy"
 	"github.com/guosgbin/dblens-mcp/internal/store"
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -36,7 +37,7 @@ func runLimited(t *testing.T, chars, budget int, rows *sqlmock.Rows) testResult 
 	m.ExpectQuery("SELECT").WillReturnRows(rows).RowsWillBeClosed()
 	m.ExpectCommit()
 	var req mcp.CallToolRequest
-	result, err := query(&store.Store{DB: db, MaxRows: 1000, Timeout: time.Second}, chars, budget)(t.Context(), req, queryReq{SQL: "SELECT * FROM t"})
+	result, err := query(&store.Store{DB: db, MaxRows: 1000, Timeout: time.Second}, chars, budget, sqlpolicy.Policy{})(t.Context(), req, queryReq{SQL: "SELECT * FROM t"})
 	if err != nil || result.IsError {
 		t.Fatal(result, err)
 	}
