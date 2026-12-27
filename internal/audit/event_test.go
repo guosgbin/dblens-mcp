@@ -2,6 +2,7 @@ package audit
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -119,6 +120,66 @@ func TestInvalidSummaries(t *testing.T) {
 		var e event
 		if json.Unmarshal([]byte(line), &e) == nil && e.valid() {
 			t.Errorf("accepted invalid summary: %s", line)
+		}
+	}
+}
+
+// v3 keeps its version number while allowing two optional fields. Old v3 rows
+// stay valid, and fields outside the allowlist are still rejected.
+func TestAuditV3RecordSQLSchema(t *testing.T) {
+	schema := jsonschema.NewCompiler().MustCompile("testdata/audit-v3.schema.json")
+	const base = `{"v":3,"timestamp":"2026-12-27T12:00:00.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0`
+	cases := []struct {
+		name    string
+		extra   string
+		invalid bool
+	}{
+		{"old v3 row", "", false},
+		{"with sql and marker", `,"sql":"SELECT id FROM orders WHERE status = 'paid'","record_sql":true`, false},
+		{"marker without sql", `,"record_sql":true`, false},
+		{"unknown field", `,"extra":"bad"`, true},
+		{"marker false", `,"record_sql":false`, true},
+	}
+	for _, tc := range cases {
+		var v map[string]any
+		line := base + tc.extra + "}"
+		if err := json.Unmarshal([]byte(line), &v); err != nil {
+			t.Fatal(err)
+		}
+		err := schema.Validate(v)
+		if (err != nil) != tc.invalid {
+			t.Errorf("%s: schema.Validate = %v, want invalid %v", tc.name, err, tc.invalid)
+		}
+	}
+}
+
+// The two optional v3 fields can only appear together with the right tool
+// and within the SQL text length limit.
+func TestRecordSQLFieldRules(t *testing.T) {
+	const base = `{"v":3,"timestamp":"2026-12-27T12:00:00.000Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":1,"client":"demo","source":"mysql-dev","tool":"%s","operation":"%s","sql_risk":"read_only","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0`
+	largeSQL := strings.Repeat("a", 1<<20+1)
+	cases := []struct {
+		name    string
+		tool    string
+		op      string
+		extra   string
+		invalid bool
+	}{
+		{"old v3 row", "query", "SELECT", "", false},
+		{"with sql and marker", "query", "SELECT", `,"sql":"SELECT 1","record_sql":true`, false},
+		{"marker without sql", "query", "SELECT", `,"record_sql":true`, false},
+		{"sql without marker", "query", "SELECT", `,"sql":"SELECT 1"`, true},
+		{"marker on non-sql tool", "list_tables", "", `,"record_sql":true`, true},
+		{"sql on non-sql tool", "list_tables", "", `,"sql":"SELECT 1","record_sql":true`, true},
+		{"sql over the limit", "query", "SELECT", `,"sql":"` + largeSQL + `","record_sql":true`, true},
+	}
+	for _, tc := range cases {
+		line := fmt.Sprintf(base, tc.tool, tc.op) + tc.extra + "}"
+		var e event
+		_ = json.Unmarshal([]byte(line), &e)
+		gotInvalid := !e.valid()
+		if gotInvalid != tc.invalid {
+			t.Errorf("%s: valid() = %v, want invalid %v", tc.name, !gotInvalid, tc.invalid)
 		}
 	}
 }

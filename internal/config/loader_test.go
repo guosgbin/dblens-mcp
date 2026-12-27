@@ -61,6 +61,29 @@ func TestLoadCapabilitySwitches(t *testing.T) {
 	}
 }
 
+// [audit].record_sql defaults to false and is a strict boolean switch.
+func TestLoadRecordSQLSwitch(t *testing.T) {
+	const base = "[source]\nhost='x'\ndatabase='d'\n[audit]\n"
+	cfg, err := Load(writeConfig(t, base+"dir='logs'\n"))
+	if err != nil || cfg.Audit.RecordSQL {
+		t.Fatalf("default: %+v, %v", cfg.Audit, err)
+	}
+	cfg, err = Load(writeConfig(t, base+"dir='logs'\nrecord_sql = true\n"))
+	if err != nil || !cfg.Audit.RecordSQL {
+		t.Fatalf("explicit true: %+v, %v", cfg.Audit, err)
+	}
+	cfg, err = Load(writeConfig(t, base+"dir='logs'\nrecord_sql = false\n"))
+	if err != nil || cfg.Audit.RecordSQL {
+		t.Fatalf("explicit false: %+v, %v", cfg.Audit, err)
+	}
+	for _, bad := range []string{`record_sql = "yes"`, `record_sql = 1`} {
+		_, err := Load(writeConfig(t, base+"dir='logs'\n"+bad+"\n"))
+		if err == nil {
+			t.Errorf("%s: expected an error", bad)
+		}
+	}
+}
+
 func TestLoadRejectsDangerousConfig(t *testing.T) {
 	cases := []struct {
 		name string

@@ -11,6 +11,7 @@ type Config struct {
 type Audit struct {
 	Dir           string `toml:"dir"`
 	RetentionDays int64  `toml:"retention_days"`
+	RecordSQL     bool   `toml:"record_sql"`
 }
 
 type Source struct {

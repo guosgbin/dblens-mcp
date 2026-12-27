@@ -7,6 +7,8 @@ import (
 	"errors"
 	"regexp"
 	"time"
+
+	"github.com/guosgbin/dblens-mcp/internal/sqlpolicy"
 )
 
 const currentVersion = 3
@@ -109,6 +111,8 @@ type event struct {
 	Tool          string    `json:"tool"`
 	Operation     operation `json:"operation,omitempty"`
 	SQLRisk       risk      `json:"sql_risk,omitempty"`
+	SQL           string    `json:"sql,omitempty"`
+	RecordSQL     bool      `json:"record_sql,omitempty"`
 	Rows          int64     `json:"rows"`
 	DurationMS    int64     `json:"duration_ms"`
 	OK            bool      `json:"ok"`
@@ -117,6 +121,10 @@ type event struct {
 	Reasons       []string  `json:"truncation_reasons,omitzero"`
 	CellCount     *int      `json:"truncated_cell_count,omitempty"`
 	Error         errorCode `json:"error,omitempty"`
+}
+
+func isSQLTool(tool string) bool {
+	return tool == "query" || tool == "execute" || tool == "explain"
 }
 
 func (e event) valid() bool {
@@ -130,6 +138,12 @@ func (e event) valid() bool {
 		return false
 	}
 	if _, err := time.Parse(timestampLayout, e.Timestamp); err != nil {
+		return false
+	}
+	if e.SQL != "" && (!e.RecordSQL || !isSQLTool(e.Tool) || len(e.SQL) > sqlpolicy.MaxTextBytes) {
+		return false
+	}
+	if e.RecordSQL && !isSQLTool(e.Tool) {
 		return false
 	}
 	queryOK := e.Tool == "query" && e.OK

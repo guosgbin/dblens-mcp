@@ -512,6 +512,13 @@ func assertAuditFile(t *testing.T, dir string, want []expected) {
 		if err := schema.Validate(row); err != nil {
 			t.Errorf("line %d schema: %v", i+1, err)
 		}
+		// Default config never records SQL text or the opt-in marker.
+		if _, hasSQL := row["sql"]; hasSQL {
+			t.Errorf("line %d: unexpected sql field", i+1)
+		}
+		if _, hasMarker := row["record_sql"]; hasMarker {
+			t.Errorf("line %d: unexpected record_sql field", i+1)
+		}
 		w := want[i]
 		if row["tool"] != w.tool || row["ok"] != (w.code == "") ||
 			row["rows"] != json.Number(strconv.FormatInt(w.rows, 10)) ||

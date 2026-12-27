@@ -115,6 +115,12 @@ func TestAuditRedaction(t *testing.T) {
 		if err := schema.Validate(row); err != nil {
 			t.Errorf("line %d schema: %v", i+1, err)
 		}
+		if _, hasSQL := row["sql"]; hasSQL {
+			t.Errorf("line %d: unexpected sql field", i+1)
+		}
+		if _, hasMarker := row["record_sql"]; hasMarker {
+			t.Errorf("line %d: unexpected record_sql field", i+1)
+		}
 		if client := row["client"]; client == "unknown" && i < 3 {
 			t.Errorf("line %d: demo client not recognized", i+1)
 		}

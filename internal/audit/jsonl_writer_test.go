@@ -2,8 +2,10 @@ package audit
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -128,5 +130,49 @@ func TestMalformedQuerySummaryIsNotARecordedFailure(t *testing.T) {
 	}
 	if st := rec.Stats(); st.Lost != 1 || st.Written != 0 || !bytes.Contains(log.Bytes(), []byte("invalid_event")) || bytes.Contains(log.Bytes(), []byte("private")) {
 		t.Fatal(st, log.String())
+	}
+}
+
+// Large SQL events must flush by byte threshold instead of accumulating in the
+// batch buffer, while still producing one JSONL line per event.
+func TestWriterFlushesLargeSQLEvents(t *testing.T) {
+	r, err := newRun(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newJSONLWriter(r)
+	defer func() {
+		if syncErr, closeErr := w.close(); syncErr != nil || closeErr != nil {
+			t.Errorf("close: %v, %v", syncErr, closeErr)
+		}
+	}()
+	// Four ~400 KiB events total ~1.6 MiB of encoded JSON, above maxBatchBytes.
+	sql := "SELECT '" + strings.Repeat("a", 400<<10) + "'"
+	events := make([]event, 0, 4)
+	for range 4 {
+		e := r.begin("query", "test").completed(outcome{Operation: "SELECT", SQLRisk: "read_only", OK: true, ResponseBytes: 10, Reasons: []string{}}, time.Now()).event()
+		e.SQL = sql
+		e.RecordSQL = true
+		events = append(events, e)
+	}
+	if got := w.appendBatch(events); got != (writeResult{written: 4}) {
+		t.Fatalf("appendBatch: %+v", got)
+	}
+	raw, err := os.ReadFile(r.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSuffix(raw, []byte("\n")), []byte("\n"))
+	if len(lines) != 4 {
+		t.Fatalf("want 4 lines, got %d", len(lines))
+	}
+	if w.buf.Len() > 1<<20 {
+		t.Fatalf("batch buffer grew to %d bytes, above 1 MiB", w.buf.Len())
+	}
+	for i, line := range lines {
+		var e event
+		if err := json.Unmarshal(line, &e); err != nil || e.SQL != sql || e.RecordSQL != true {
+			t.Errorf("line %d: %s (%v)", i+1, line, err)
+		}
 	}
 }

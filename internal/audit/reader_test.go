@@ -181,3 +181,56 @@ func TestReadMixedVersions(t *testing.T) {
 		t.Fatal(string(b), err)
 	}
 }
+
+// The expanded v3 allowlist accepts sql and record_sql and projects them.
+func TestReadEventsProjectsRecordSQL(t *testing.T) {
+	dir := t.TempDir()
+	writeAuditFixture(t, dir, `{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"`+validRunID+`","seq":1,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","sql":"SELECT 'a\nb' FROM t","record_sql":true,"rows":1,"duration_ms":1,"ok":true,"truncated":false,"response_bytes":10,"truncation_reasons":[],"truncated_cell_count":0}`)
+
+	got, err := ReadEvents(dir)
+	if err != nil || got.BadLines != 0 || len(got.Events) != 1 {
+		t.Fatalf("unexpected result: %+v, %v", got, err)
+	}
+	if e := got.Events[0]; e.SQL != "SELECT 'a\nb' FROM t" || !e.RecordSQL {
+		t.Fatalf("unexpected event: %+v", e)
+	}
+}
+
+// The reader's line buffer must fit a 1 MiB SQL string with JSON escaping.
+func TestReadEventsReadsLargeSQLLine(t *testing.T) {
+	dir := t.TempDir()
+	sql := "SELECT '" + strings.Repeat("a<", (1<<19)-5) + "'"
+	line := `{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"` + validRunID + `","seq":1,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","record_sql":true,"rows":1,"duration_ms":1,"ok":true,"truncated":false,"response_bytes":10,"truncation_reasons":[],"truncated_cell_count":0,"sql":` + mustJSONString(t, sql) + `}`
+	writeAuditFixture(t, dir, line)
+
+	got, err := ReadEvents(dir)
+	if err != nil || got.BadLines != 0 || len(got.Events) != 1 || got.Events[0].SQL != sql {
+		t.Fatalf("large SQL line: bad=%d events=%d err=%v", got.BadLines, len(got.Events), err)
+	}
+}
+
+func mustJSONString(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// The two new fields are optional, but null and unknown fields still count as bad lines.
+func TestReadEventsRejectsBadRecordSQLFields(t *testing.T) {
+	dir := t.TempDir()
+	const base = `{"v":3,"timestamp":"2026-12-20T22:34:12.000Z","run_id":"` + validRunID + `","seq":1,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","rows":1,"duration_ms":1,"ok":true,"truncated":false,"response_bytes":10,"truncation_reasons":[],"truncated_cell_count":0`
+	writeAuditFixture(t, dir,
+		base+`,"sql":null}`,
+		base+`,"record_sql":null}`,
+		base+`,"sql":"SELECT 1"}`,
+		base+`,"unknown":1}`,
+		base+`}`,
+	)
+	got, err := ReadEvents(dir)
+	if err != nil || got.BadLines != 4 || len(got.Events) != 1 {
+		t.Fatalf("unexpected result: %+v, %v", got, err)
+	}
+}

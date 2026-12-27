@@ -36,6 +36,9 @@ func BeginToolCall(rec *Recorder, ctx context.Context, req mcp.CallToolRequest) 
 		client = clientName(session.GetClientInfo().Name)
 	}
 	tc.attempt = rec.begin(tc.tool, client)
+	if tc.attempt.ticket.recordSQL {
+		tc.attempt.ticket.sql = sql
+	}
 	return tc
 }
 

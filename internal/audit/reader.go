@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-const readerMaxLineBytes = 1 << 20
+const readerMaxLineBytes = 1 << 23
 
 // Event is the bounded audit record exposed to local readers. It is an
 // explicit projection of the v3 wire format, not a reflection-based copy.
@@ -27,6 +27,8 @@ type Event struct {
 	Tool          string   `json:"tool"`
 	Operation     string   `json:"operation,omitempty"`
 	SQLRisk       string   `json:"sql_risk,omitempty"`
+	SQL           string   `json:"sql,omitempty"`
+	RecordSQL     bool     `json:"record_sql,omitempty"`
 	Rows          int64    `json:"rows"`
 	DurationMS    int64    `json:"duration_ms"`
 	OK            bool     `json:"ok"`
@@ -144,7 +146,7 @@ func (r *ReadResult) readLine(line []byte) bool {
 			if bytes.Equal(value, []byte(`""`)) {
 				return false
 			}
-		case "sql_risk", "response_bytes", "truncated", "truncation_reasons", "truncated_cell_count":
+		case "sql_risk", "sql", "record_sql", "response_bytes", "truncated", "truncation_reasons", "truncated_cell_count":
 		default:
 			return false
 		}
@@ -171,6 +173,8 @@ func projectEvent(w event) Event {
 		Tool:          w.Tool,
 		Operation:     string(w.Operation),
 		SQLRisk:       string(w.SQLRisk),
+		SQL:           w.SQL,
+		RecordSQL:     w.RecordSQL,
 		Rows:          w.Rows,
 		DurationMS:    w.DurationMS,
 		OK:            w.OK,

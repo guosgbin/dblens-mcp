@@ -59,6 +59,12 @@
         "dangerous"
       ]
     },
+    "sql": {
+      "type": "string"
+    },
+    "record_sql": {
+      "const": true
+    },
     "operation": {
       "enum": [
         "SELECT",

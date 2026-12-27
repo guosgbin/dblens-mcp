@@ -56,6 +56,7 @@ func newRecorder(cfg *config.Config) (*audit.Recorder, error) {
 		Dir:           cfg.Audit.Dir,
 		Source:        cfg.Source.Name,
 		RetentionDays: cfg.Audit.RetentionDays,
+		RecordSQL:     cfg.Audit.RecordSQL,
 	}, os.Stderr)
 }
 

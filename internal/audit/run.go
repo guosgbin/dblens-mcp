@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 	"uuid"
+
+	"github.com/guosgbin/dblens-mcp/internal/sqlpolicy"
 )
 
 // Options is the non-secret config needed by the audit writer.
@@ -15,6 +17,7 @@ type Options struct {
 	Dir           string
 	Source        string
 	RetentionDays int64
+	RecordSQL     bool
 }
 
 // A run reserves a file name and sequence space, independent of protocol session IDs.
@@ -28,12 +31,14 @@ type run struct {
 
 // ticket captures bounded labels and the monotonic start time before dispatch.
 type ticket struct {
-	runID   string
-	source  string
-	seq     uint64
-	started time.Time
-	tool    string
-	client  string
+	runID     string
+	source    string
+	seq       uint64
+	started   time.Time
+	tool      string
+	client    string
+	sql       string
+	recordSQL bool
 }
 
 // completion pairs a call's start snapshot with its outcome for the writer,
@@ -85,12 +90,13 @@ func initReason(err error) string {
 
 func (r *run) begin(tool, client string) ticket {
 	return ticket{
-		runID:   r.id,
-		source:  r.opts.Source,
-		seq:     r.seq.Add(1),
-		started: time.Now(),
-		tool:    tool,
-		client:  clientName(client),
+		runID:     r.id,
+		source:    r.opts.Source,
+		seq:       r.seq.Add(1),
+		started:   time.Now(),
+		tool:      tool,
+		client:    clientName(client),
+		recordSQL: r.opts.RecordSQL && isSQLTool(tool),
 	}
 }
 
@@ -118,6 +124,12 @@ func (c completion) event() event {
 		Operation:  out.Operation,
 		SQLRisk:    out.SQLRisk,
 		Error:      out.Error,
+	}
+	if t.recordSQL {
+		e.RecordSQL = true
+		if t.sql != "" && len(t.sql) <= sqlpolicy.MaxTextBytes {
+			e.SQL = t.sql
+		}
 	}
 	if t.tool == "query" && out.OK {
 		truncated := out.Truncated
