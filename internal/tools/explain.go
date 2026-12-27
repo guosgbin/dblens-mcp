@@ -18,7 +18,9 @@ type explainResp struct {
 
 func newExplainTool() mcp.Tool {
 	return mcp.NewTool(string(toolExplain),
-		mcp.WithDescription("Run EXPLAIN ANALYZE on a read-only query. The query is actually executed; use query with ordinary EXPLAIN for estimates."),
+		mcp.WithDescription("Run EXPLAIN ANALYZE on a read-only query, which is actually executed. "+
+			"Pass only the inner SELECT in sql (e.g. \"SELECT * FROM t WHERE id = 1\"); do NOT prefix sql with EXPLAIN or EXPLAIN ANALYZE. "+
+			"For estimated plans without execution, use query with plain EXPLAIN."),
 		mcp.WithToolAnnotation(readOnlyToolAnnotation),
 		mcp.WithInputSchema[explainReq](),
 	)

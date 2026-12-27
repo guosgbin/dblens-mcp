@@ -18,7 +18,8 @@ type queryReq struct {
 
 func newQueryTool() mcp.Tool {
 	return mcp.NewTool(string(toolQuery),
-		mcp.WithDescription("Run read-only SQL. Use plain EXPLAIN for estimates, not EXPLAIN ANALYZE. "+
+		mcp.WithDescription("Run read-only SQL. Use plain EXPLAIN here for estimated plans, not EXPLAIN ANALYZE; "+
+			"for EXPLAIN ANALYZE use the explain tool with the inner SELECT. "+
 			"Sample few columns and rows. max_rows and timeout_secs (seconds) can only lower configured limits; SQL is not rewritten. "+
 			"If truncated, check all truncation_reasons: rows (page by stable key), cell_chars (read a substring), result_bytes (select fewer columns or rows)."),
 		mcp.WithToolAnnotation(readOnlyToolAnnotation),

@@ -10,7 +10,7 @@ import (
 )
 
 type describeTableReq struct {
-	Table      string `json:"table,required" jsonschema_description:"Table name"`
+	Table      string `json:"table,required" jsonschema_description:"Table name, not a SQL statement"`
 	IncludeDDL bool   `json:"include_ddl,omitempty" jsonschema_description:"Include the SHOW CREATE TABLE statement"`
 }
 
@@ -85,7 +85,8 @@ var describeTableCommentQuery = "SELECT TABLE_COMMENT FROM information_schema.TA
 
 func newDescribeTableTool() mcp.Tool {
 	return mcp.NewTool(string(toolDescribeTable),
-		mcp.WithDescription("Show columns with comments, indexes, foreign keys and the table comment. Optional include_ddl adds SHOW CREATE TABLE. Safe to repeat."),
+		mcp.WithDescription("Show columns with comments, indexes, foreign keys and the table comment for one table. "+
+			"Pass a table name, not a SQL statement. Optional include_ddl adds SHOW CREATE TABLE. Safe to repeat."),
 		mcp.WithToolAnnotation(readOnlyToolAnnotation),
 		mcp.WithInputSchema[describeTableReq](),
 	)
