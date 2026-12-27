@@ -16,8 +16,8 @@
 - 支持直连 MySQL 或通过 SSH 跳板机连接（私钥或 agent）。
 - 严格 TOML 配置：未知字段启动失败；连接和 SSH 字段支持 `${ENV_VAR}`，缺失变量启动失败。
 - 结果三层限流：行数、单元格字符数、总字节数；通过 `truncation_reasons` 告诉调用方下一步怎么取。
-- 本地 JSONL 调用日志只记录有界元数据，包括每次 SQL 调用的语句类型和风险等级，不保存 SQL、结果值、凭据或原始错误。
-- 审计查看器可从 v3 日志生成 HTML 报告，展示返回大小和截断统计。
+- 本地 JSONL 调用日志只记录有界元数据，包括每次 SQL 调用的语句类型和风险等级；默认不保存 SQL、结果值、凭据或原始错误。显式开启 `[audit] record_sql = true` 后，仅本地审计文件按提交原文记录 SQL（可能包含业务敏感数据或凭据），需自行管理该文件。
+- 审计查看器可从 v3 日志生成 HTML 报告，展示返回大小、截断统计和开启开关时记录的 SQL 摘要与完整原文。
 - MCP Server 模式下，stdout 只承载 MCP 协议消息，诊断信息写入 stderr。
 
 ## 环境要求
@@ -102,6 +102,7 @@ export DB_PASSWORD='your-password'
   - `max_cell_chars = 1000`（0–100000 个 Unicode 码点；0 仅关闭文本截断）。
   - `max_result_bytes = 262144`（1024–16777216，不可关闭）。按 `content[0].text` 中业务 JSON 的 UTF-8 字节计，含转义和截断说明，不含 MCP 外层。
 - `[capabilities]`：`write`、`dangerous_write`、`explain_analyze` 和 `cross_database` 默认为 `false`。`dangerous_write` 只在 `write` 开启时生效。未开启 `cross_database` 时，语句只能访问配置中指定的数据库（库名区分大小写）；`information_schema` 不受限制。
+- `[audit]`：`record_sql` 默认为 `false`。设为 `true` 时，本地审计文件对 `query`、`execute`、`explain` 调用按提交原文记录 SQL（含被拒调用），并在 v3 事件中写入可选的 `sql` 与 `record_sql` 字段。SQL 原文可能含业务敏感数据或凭据，由开启者自行管理本地审计文件；诊断日志、工具响应与错误信息仍不输出原始 SQL。
 - `[audit]`：默认目录为 `<home>/.dblens-mcp/audit`；`retention_days` 默认为 `30`。
 
 `audit.dir` 的相对路径以配置文件所在目录为基准。修改配置后需重启服务。
@@ -115,7 +116,7 @@ export DB_PASSWORD='your-password'
 每个到达工具处理器的调用，无论成功还是失败，都记录一条审计事件。字段：
 
 ```text
-v, timestamp, run_id, seq, client, source, tool, operation, sql_risk, rows,
+v, timestamp, run_id, seq, client, source, tool, operation, sql_risk, sql, record_sql, rows,
 duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated_cell_count
 ```
 
@@ -125,7 +126,9 @@ duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated
 
 `sql_risk` 是语句的风险等级（`read_only`、`write` 或 `dangerous`）。语句没有风险等级时不记录，例如它无法被解析。
 
-这是本地操作历史，不是合规审计证据。它不会记录 SQL 原文、结果值、凭据或原始错误。写入失败只会在 stderr 告警，不会改变工具响应。
+`sql` 与 `record_sql` 是 v3 的可选字段，仅在开启 `record_sql` 时写入：`record_sql: true` 标记每次 SQL 工具调用；当该次调用带有不超过 1 MiB 的 SQL 文本时，`sql` 保存逐字原文。报告中事件明细的 SQL 列只显示开头一行、最多 50 个字符，详情面板的 SQL 框展示完整原文。
+
+这是本地操作历史，不是合规审计证据。默认不会记录 SQL 原文；开启 `record_sql` 后仅记录提交给工具的 SQL 原文，仍不记录结果值、凭据或原始错误。写入失败只会在 stderr 告警，不会改变工具响应。
 
 只有成功的 `query` 才记录最后四项。失败只记录错误分类，不记录诊断正文。列名和 `truncated_cells` 位置不会进入日志或报告。
 

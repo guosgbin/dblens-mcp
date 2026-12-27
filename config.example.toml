@@ -66,4 +66,8 @@ cross_database = false
 dir = "~/.dblens-mcp/audit"
 # Defaults to 30 days; 0 disables automatic cleanup while audit logging continues.
 retention_days = 30
+# Default false. Explicitly true records the verbatim SQL submitted to query/execute/explain
+# in this local audit file (including refused calls); the SQL may contain sensitive literals.
+# Diagnostic logs, tool responses and error messages never print raw SQL.
+record_sql = false
 # Local operation history only; not compliance evidence or proof of database commits; see README.

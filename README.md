@@ -16,7 +16,7 @@
 - Direct MySQL connections or SSH-bastion connections (private key or agent).
 - Strict TOML config: unknown fields fail startup; connection and SSH fields support `${ENV_VAR}`, and missing variables fail startup.
 - Result limits at three levels: rows, cell characters, and total bytes; `truncation_reasons` tells the caller what to fetch next.
-- Local JSONL audit log with bounded metadata only, including each statement's type and risk level: no SQL, result values, credentials, or raw errors.
+- Local JSONL audit log with bounded metadata only, including each statement's type and risk level. By default no SQL text, result values, credentials or raw errors are stored; setting `[audit] record_sql = true` opts into recording the submitted SQL verbatim in the local audit file only (it may contain sensitive literals).
 - Audit viewer generates HTML reports from v3 logs, including response size and truncation statistics.
 - In server mode, stdout carries only MCP messages. Diagnostics go to stderr.
 
@@ -102,7 +102,7 @@ Copy `config.example.toml` to `config.toml`. Unknown fields fail startup.
   - `max_cell_chars = 1000` (0–100000 Unicode code points; 0 disables only text shortening).
   - `max_result_bytes = 262144` (1024–16777216; cannot be disabled). Counts UTF-8 bytes of the result JSON in `content[0].text`, including escapes and truncation metadata, not the MCP envelope.
 - `[capabilities]`: `write`, `dangerous_write`, `explain_analyze` and `cross_database` default to `false`. `dangerous_write` has no effect unless `write` is on. With `cross_database` off, statements may only name the configured database (compared with regard to letter case); `information_schema` is exempt.
-- `[audit]`: default directory is `<home>/.dblens-mcp/audit`; `retention_days` defaults to `30`.
+- `[audit]`: default directory is `<home>/.dblens-mcp/audit`; `retention_days` defaults to `30`; `record_sql` defaults to `false`. Setting `record_sql = true` records the verbatim SQL submitted to `query`, `execute` and `explain` (including refused calls) in the local JSONL file, and adds optional `sql` / `record_sql` fields to the v3 format. The recorded SQL may contain business-sensitive data or credentials; you are responsible for managing the local audit files. Diagnostic logs, tool responses and error messages still never print raw SQL.
 
 Relative `audit.dir` paths resolve against the config file directory. Restart the server after changing the config.
 
@@ -119,7 +119,7 @@ Each call that reaches a tool handler produces one record, whether it succeeds
 or fails. Fields:
 
 ```text
-v, timestamp, run_id, seq, client, source, tool, operation, sql_risk, rows,
+v, timestamp, run_id, seq, client, source, tool, operation, sql_risk, sql, record_sql, rows,
 duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated_cell_count
 ```
 
@@ -129,7 +129,9 @@ duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated
 
 `sql_risk` is the risk level of the statement (`read_only`, `write` or `dangerous`). It is left out when the statement has none, for example because it could not be parsed.
 
-This is local operation history, not compliance audit evidence. It never stores SQL text, result values, credentials, or raw errors. Write failures are warned on stderr and never change tool responses.
+`sql` and `record_sql` are optional v3 fields written only when `[audit] record_sql = true`: `record_sql: true` marks every SQL-tool call, and `sql` holds the verbatim submitted SQL when the call had SQL text up to 1 MiB. The report shows a one-line, 50-codepoint SQL preview in the events table and the full SQL in the event drawer.
+
+This is local operation history, not compliance audit evidence. By default it never stores SQL text; with `record_sql = true` it stores the submitted SQL only, never result values, credentials or raw errors. Write failures are warned on stderr and never change tool responses.
 
 Only successful `query` calls include the last four fields. Failures record the error category, not the diagnostic text. Column names and `truncated_cells` positions never enter logs or reports.
 
