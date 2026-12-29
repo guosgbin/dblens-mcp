@@ -13,7 +13,7 @@ const latest = Date.parse('2026-12-20T00:01:00.123Z');
 const offsets = [0, 1, 124, 300000, 300001, 900000, 3600000, 21600000, 86400000, 604800000,
   ...Array.from({ length: 20 }, (_, i) => 604800001 + i * 1000)];
 const events = offsets.map((offset, i) => JSON.stringify({
-  v: 2, timestamp: new Date(latest - offset).toISOString(), seq: i + 1,
+  v: 3, timestamp: new Date(latest - offset).toISOString(), seq: i + 1,
   run_id: `${String(Math.floor(i / 4)).padStart(8, '0')}-5f3a-7fef-8dd7-bc689964d033`,
   client: 'demo', source: 'mysql-dev', rows: 0, duration_ms: i + 1,
   ...(i % 2 ? { tool: 'query', ok: false, error: 'database_error' } : { tool: 'list_tables', ok: true }),
@@ -25,10 +25,11 @@ function viewer(t, { limit = 50, lines = events, savedZone, beforeParse, transfo
   fs.writeFileSync(path.join(dir, 'events.jsonl'), lines.join('\n'));
   const report = path.join(dir, 'report.html');
   execFileSync('go', ['run', '.', 'audit-viewer', '-open=false', '-dir', dir, '-output', report,
-    '-max-events', String(limit)], { cwd: path.join(__dirname, '..') });
+    '-max-events', String(limit)], { cwd: path.join(__dirname, '../../..') });
   const { window } = new JSDOM(transform(fs.readFileSync(report, 'utf8')), {
     ...(savedZone && { url: 'https://report.test/' }),
     beforeParse(win) {
+      win.Date.now = () => latest;
       if (savedZone) win.localStorage.setItem('dblens.auditViewer.timeZone', savedZone);
       beforeParse?.(win);
     },
@@ -56,7 +57,8 @@ function viewer(t, { limit = 50, lines = events, savedZone, beforeParse, transfo
 
 test('event drawer keeps missing fields out of raw and copied JSON and preserves false and zero', t => {
   const lines = [events[0], events[1], JSON.stringify({
-    ...JSON.parse(events[2]), tool: 'query', operation: 'SELECT', truncated: false, response_bytes: 100, truncation_reasons: [], truncated_cell_count: 0, duration_ms: 0,
+    ...JSON.parse(events[2]), tool: 'query', operation: 'SELECT', sql_risk: 'read_only',
+    truncated: false, response_bytes: 100, truncation_reasons: [], truncated_cell_count: 0, duration_ms: 0,
   })];
   let copied;
   const { id, click } = viewer(t, { lines, beforeParse(win) {
@@ -65,7 +67,8 @@ test('event drawer keeps missing fields out of raw and copied JSON and preserves
   for (const [index, line] of lines.entries()) {
     const event = JSON.parse(line);
     click(`tr[data-row-index="${index}"]`);
-    assert.equal(id('drawer-schema').textContent, '2');
+    assert.equal(id('drawer-schema').textContent, String(event.v));
+    assert.equal(id('drawer-run-id').textContent, event.run_id);
     assert.equal(id('drawer-operation').textContent, event.operation ?? '-');
     assert.equal(id('drawer-truncated').textContent, String(event.truncated ?? '—'));
     assert.equal(id('drawer-error').textContent, event.error ?? '-');
@@ -76,6 +79,39 @@ test('event drawer keeps missing fields out of raw and copied JSON and preserves
     click('#copy-json-btn');
     assert.equal(copied, raw);
     click('#drawer-close-btn');
+  }
+});
+
+test('SQL preview, drawer and clipboard preserve text without interpreting markup', t => {
+  const sql = `SELECT '<b>Hello</b> & "world"'\nAS message`;
+  const query = { ...JSON.parse(events[1]), record_sql: true, sql, sql_risk: 'read_only', operation: 'SELECT' };
+  const lines = [
+    JSON.stringify(query), events[2], events[3],
+    JSON.stringify({ ...JSON.parse(events[5]), record_sql: true }),
+  ];
+  let copied;
+  const { id, click } = viewer(t, { lines, beforeParse(win) {
+    win.navigator.clipboard = { async writeText(text) { copied = text; } };
+  } });
+  const table = id('audit-table-body');
+  const headers = [...id('events-scroll').querySelectorAll('thead th')].map(th => th.textContent.trim());
+  const first = table.rows[0];
+  const preview = first.cells[headers.indexOf('SQL')];
+  assert.equal(first.cells[headers.indexOf('Risk')].textContent, 'read_only');
+  assert.equal(preview.textContent, sql.split('\n')[0]);
+  assert.ok(first.textContent.includes(query.run_id));
+  first.click();
+  assert.equal(id('drawer-sql').textContent, sql);
+  assert.equal(JSON.parse(id('drawer-raw-json').textContent).sql, sql);
+  for (const box of [preview, id('drawer-sql'), id('drawer-raw-json')]) {
+    assert.equal(box.querySelector('b'), null);
+  }
+  click('#copy-sql-btn');
+  assert.equal(copied, sql);
+  for (const [index, message] of ['该工具无 SQL 入参', 'record_sql 未开启', '本次无 SQL 入参'].entries()) {
+    click('#drawer-close-btn');
+    table.rows[index + 1].click();
+    assert.equal(id('drawer-sql').textContent, message);
   }
 });
 
@@ -108,7 +144,7 @@ test('copy waits for the clipboard and offers manual copying on rejection or mis
 
 test('statistics treats tool names as text in charts, tooltips, tables and filters', t => {
   const tool = `<b>query</b> & "read" 'demo'`;
-  // v2 rejects markup in tool labels; inject it into the synthetic report to test rendering independently.
+  // The reader rejects markup in tool labels; inject it into the synthetic report to test rendering independently.
   const { window, id, click } = viewer(t, { lines: events.slice(0, 2), transform: html =>
     html.replaceAll('"list_tables"', JSON.stringify(tool).replaceAll('<', '\\u003c')) });
   click('#tab-btn-statistics');
@@ -141,7 +177,7 @@ test('statistics treats tool names as text in charts, tooltips, tables and filte
 test('event rows share the remaining height by selected page size, not result count', t => {
   // jsdom has no layout engine. Supply the scrollport and sticky header measurements.
   const observed = new Map();
-  const { id, click, range } = viewer(t, {
+  const { window, id, click, range } = viewer(t, {
     beforeParse(win) {
       win.ResizeObserver = class {
         constructor(callback) { this.observe = el => observed.set(el, callback); }
@@ -149,7 +185,9 @@ test('event rows share the remaining height by selected page size, not result co
     },
   });
   const scroll = id('events-scroll');
-  const header = scroll.querySelector('thead');
+  assert.equal(scroll.contains(id('page-next-btn')), false);
+  const header = scroll.querySelector('thead th');
+  assert.equal(window.getComputedStyle(header).position, 'sticky');
   let height = 1040;
   Object.defineProperty(scroll, 'clientHeight', { get: () => height });
   header.getBoundingClientRect = () => ({ height: 40 });
@@ -199,6 +237,9 @@ test('time presets, pagination, combined filters and inclusive custom UTC second
   assert.equal(id('range-label').textContent, 'Last 5 minutes');
   assert.equal(id('range-trigger').title, '2026-12-19 23:56:00 — 2026-12-20 00:01:00 UTC');
   assert.equal(id('sidebar-run-count').textContent, '1 run');
+  assert.equal(id('sidebar-tool-count').textContent, '2 tools');
+  assert.equal(id('sidebar-error-count').textContent, '1 type');
+  assert.ok(id('sidebar-run').textContent.includes(JSON.parse(events[0]).run_id.slice(0, 23) + '...'));
   assert.equal(id('sidebar-error').textContent, 'database_error2');
   assert.match(id('sidebar-tool').textContent, /list_tables2/);
   for (const [name, n] of Object.entries({ '15m': 6, '30m': 6, '1h': 7, '3h': 7, '6h': 8, '12h': 8, '24h': 9, '7d': 10, All: 30 })) {
@@ -260,7 +301,12 @@ test('one filter row, exclusive menus, searchable presets and draft-safe theme c
   assert.equal(id('filter-search').placeholder, 'Search run, tool, error...');
   assert.deepEqual([...row.querySelectorAll('[data-dropdown]')].map(el => el.dataset.dropdown),
     ['tool', 'status', 'truncated', 'error', 'run', 'client', 'time']);
-  assert.equal(row.lastElementChild.id, 'clear-filters-btn');
+  assert.ok(row.contains(id('clear-filters-btn')));
+  assert.equal(id('sidebar-toggle').getAttribute('aria-expanded'), 'false');
+  click('#sidebar-toggle');
+  assert.equal(id('sidebar-toggle').getAttribute('aria-expanded'), 'true');
+  click('#sidebar-toggle');
+  assert.equal(id('sidebar-toggle').getAttribute('aria-expanded'), 'false');
   assert.equal(id('range-label').textContent, 'All time');
   click('[data-dropdown="client"] > button');
   assert.equal(id('menu-client').hidden, false);
@@ -342,6 +388,22 @@ test('relative expressions, invalid input, millisecond precision and UTC calenda
   assert.equal(id('range-label').textContent, 'All time');
 });
 
+test('Apply re-evaluates unchanged relative bounds against the browser clock', t => {
+  const { window, id, click, range } = viewer(t, { savedZone: 'UTC' });
+  range('5m');
+  window.Date.now = () => latest + 10 * 60000;
+  click('#range-trigger');
+  id('range-from').value = 'now-2m';
+  id('range-form').requestSubmit();
+  assert.equal(id('range-error').hidden, true);
+  assert.equal(id('range-trigger').title, '2026-12-20 00:09:00 — 2026-12-20 00:11:00 UTC');
+  assert.equal(id('kpi-total').textContent, '0');
+  window.Date.now = () => latest + 11 * 60000;
+  click('#range-trigger');
+  id('range-form').requestSubmit();
+  assert.equal(id('range-trigger').title, '2026-12-20 00:10:00 — 2026-12-20 00:12:00 UTC');
+});
+
 test('time menu aligns to the trigger, flips above it and stays inside the viewport', t => {
   const { window, id, click } = viewer(t);
   const menu = id('menu-time');
@@ -417,6 +479,7 @@ test('zone changes preserve instants, drafts, statistics, exact milliseconds and
   assert.equal(id('range-label').textContent, '19:01:00 – 19:01:00');
   assert.equal(id('time-heading').textContent, 'Time (America/New_York)');
   assert.equal(id('chart-zone').textContent, 'America/New_York');
+  assert.equal(id('range-latest').textContent, '2026-12-19 19:01:00 America/New_York');
   assert.equal(firstBucket(), '2026-12-19 19:01:00');
   check(1);
   id('range-form').requestSubmit();
@@ -487,12 +550,13 @@ test('local calendar seconds include both events; switching to UTC keeps the sam
 });
 
 const mixed = fs.readFileSync(path.join(__dirname, '../../../internal/audit/testdata/mixed.jsonl'), 'utf8').trim().split('\n');
-test('v2 results, keyboard details, persistent version warning and truncation filter', t => {
+test('v3 results, keyboard details, persistent version warning and truncation filter', t => {
   const { window, id, click, check } = viewer(t, { lines: mixed });
   click('#tab-btn-statistics');
   check(4);
   const warning = id('version-warning').textContent;
   assert.match(warning, /v1: 1/);
+  assert.match(warning, /v2: 1/);
   click('[data-filter-key="truncated"][data-filter-value="True"]');
   check(1);
   const row = id('audit-table-body').rows[0];

@@ -149,12 +149,38 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       vertical-align: middle;
     }
     [hidden] { display: none !important; }
+    .tok-kw, .tok-str, .tok-num, .tok-com, .tok-bool, .tok-key { font: inherit; }
+    .tok-kw, .tok-key { color: #005AB3; }
+    .dark .tok-kw, .dark .tok-key { color: #AAC7FF; }
+    .tok-str { color: #1B6E2D; }
+    .dark .tok-str { color: #7CE395; }
+    .tok-num { color: #7A3E9D; }
+    .dark .tok-num { color: #D0A3FF; }
+    .tok-com { color: #717786; }
+    .dark .tok-com { color: #A8ABB5; }
+    .tok-bool { color: #9A5B00; }
+    .dark .tok-bool { color: #FFDFA0; }
     .viewer-shell { min-height: 100vh; min-height: 100dvh; }
     /* Size the row from the available space, not the number of events or runs. */
     #events-scroll { contain: size; min-height: 240px; }
-    #audit-table-body > tr[data-row-index] { height: var(--event-row-height, 40px); }
+    #events-scroll table { display: grid; width: 100%; grid-template-columns: 160px minmax(120px,260fr) minmax(110px,110fr) minmax(100px,100fr) minmax(110px,110fr) minmax(130px,130fr) minmax(90px,90fr) minmax(100px,300px) minmax(50px,50fr) minmax(55px,55fr) minmax(65px,65fr) minmax(75px,75fr); }
+    #events-scroll thead, #events-scroll tbody, #events-scroll tr { display: contents; }
+    #events-scroll th, #events-scroll td { text-align: left; overflow: hidden; text-overflow: ellipsis; }
+    #events-scroll thead th { position: sticky; top: 0; z-index: 10; background: #FAFAFC; border-bottom: 1px solid #D2D5DF; }
+    #events-scroll thead th .material-symbols-outlined.opacity-0 { display: none; }
+    .dark #events-scroll thead th { background: #1C1F26; border-bottom-color: #343944; }
+    #events-scroll tbody td { height: var(--event-row-height, 40px); border-bottom: 1px solid #D2D5DF; background: #FFFFFF; }
+    #events-scroll tbody tr:nth-child(even) > td { background: #FAFAFC; }
+    #events-scroll tbody tr:hover > td { background: #EBEDF8; }
+    .dark #events-scroll tbody td { background: #22252D; border-bottom-color: #343944; }
+    .dark #events-scroll tbody tr:nth-child(even) > td { background: #1C1F26; }
+    .dark #events-scroll tbody tr:hover > td { background: #2A2E37; }
+    #events-scroll tbody td[colspan] { grid-column: 1 / -1; height: auto; text-align: center; background: transparent; }
+    #events-scroll .sql-cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @media (min-width: 1024px) {
       #tab-panel-events > aside { contain: size; overflow-y: auto; }
+      #tab-panel-events.sidebar-hidden { grid-template-columns: minmax(0, 1fr); }
+      #tab-panel-events.sidebar-hidden > aside { display: none; }
     }
     @media (max-width: 1023px) {
       /* The summaries stack below the table on narrow screens. */
@@ -411,7 +437,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 </div>
                 <div id="range-error" hidden role="alert" class="font-body text-body-sm text-light-error dark:text-dark-error"></div>
                 <button type="submit" class="h-8 rounded-sm font-label text-label-md bg-light-primary text-light-on-primary dark:bg-dark-primary dark:text-dark-on-primary hover:opacity-90">Apply time range</button>
-                <p id="range-note" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"><span class="font-mono">now</span> = latest event in this report<br><span id="range-latest" class="font-mono text-mono-sm"></span><br>Example: <span class="font-mono">now-1h</span> to <span class="font-mono">now</span></p>
+                <p id="range-note" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"><span class="font-mono">now</span> = current browser time<br><span id="range-latest" class="font-mono text-mono-sm"></span><br>Example: <span class="font-mono">now-1h</span> to <span class="font-mono">now</span></p>
                 <div id="zone-picker" class="relative flex flex-col gap-xs pt-md border-t border-light-outline-variant dark:border-dark-outline-variant">
                   <label for="zone-trigger" class="font-label text-label-md">Time zone</label>
                   <button type="button" id="zone-trigger" aria-expanded="false" aria-controls="zone-panel" class="flex items-center justify-between gap-xs px-sm h-8 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high font-label text-label-md">
@@ -438,6 +464,11 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">filter_alt_off</span>
             <span>Clear</span>
           </button>
+          <button type="button" id="sidebar-toggle" onclick="toggleSidebar()" aria-expanded="false" aria-controls="events-sidebar" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change ease-state-change" data-design-text-token="label-sm">
+            <span class="material-symbols-outlined text-light-on-surface-variant dark:text-dark-on-surface-variant" style="font-size: 15px;">view_sidebar</span>
+            <span id="sidebar-toggle-label">Show stats</span>
+          </button>
+
         </div>
 
         {{if .VersionWarning}}
@@ -453,14 +484,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       </section>
 
       <!-- Main Split: Fluid Event Table + Fixed 300px Right Sidebar -->
-      <main id="tab-panel-events" role="tabpanel" aria-labelledby="tab-btn-events" class="grid grow grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-lg">
+      <main id="tab-panel-events" role="tabpanel" aria-labelledby="tab-btn-events" class="sidebar-hidden grid grow grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-lg">
 
         <!-- Primary Artifact: Event Table -->
         <!-- COMPONENT: table-interactive -->
         <section aria-label="Audit log events" data-component-id="table-interactive" data-component-type="table" data-component-variant="interactive" class="flex flex-col min-w-0 bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg overflow-hidden">
           <div id="events-scroll" class="grow overflow-auto">
-            <table class="w-full border-collapse text-left">
-              <thead class="sticky top-0 z-10 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
+            <table class="w-full text-left">
+              <thead>
                 <tr>
                   <th scope="col" aria-sort="descending" class="px-sm py-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface whitespace-nowrap">
                     <button type="button" onclick="sortBy(&#39;timestamp&#39;)" class="inline-flex items-center gap-xs hover:text-light-primary dark:hover:text-dark-primary">
@@ -523,12 +554,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                       <span id="sort-ok" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
                     </button>
                   </th>
-                  <th scope="col" aria-sort="none" class="px-sm py-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant whitespace-nowrap">
-                    <button type="button" onclick="sortBy(&#39;error&#39;)" class="inline-flex items-center gap-xs hover:text-light-on-surface dark:hover:text-dark-on-surface">
-                      <span data-design-text-token="label-sm">Error</span>
-                      <span id="sort-error" class="material-symbols-outlined opacity-0" style="font-size: 13px;">arrow_downward</span>
-                    </button>
-                  </th>
                 </tr>
               </thead>
               <tbody id="audit-table-body" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
@@ -576,7 +601,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         </section>
 
         <!-- Right Sidebar: Fixed 300px, Three Small Grouped Cards -->
-        <aside aria-label="Breakdown summaries" class="w-full lg:w-[300px] flex flex-col gap-md">
+        <aside id="events-sidebar" aria-label="Breakdown summaries" class="w-full lg:w-[300px] flex flex-col gap-md">
 
           <!-- By Tool -->
           <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-lg flex flex-col gap-md">
@@ -998,7 +1023,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span>Copy</span>
             </button>
           </div>
-          <pre id="drawer-sql" class="p-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface overflow-x-auto whitespace-pre-wrap break-all" data-design-text-token="mono-sm"></pre>
+          <pre id="drawer-sql" class="p-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface overflow-x-auto whitespace-pre-wrap break-all" data-design-text-token="mono-sm"></pre>
         </section>
 
         <!-- Result -->
@@ -1031,7 +1056,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
               <span>Copy</span>
             </button>
           </div>
-          <pre id="drawer-raw-json" class="p-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface overflow-x-auto whitespace-pre-wrap break-all" data-design-text-token="mono-sm">{}</pre>
+          <pre id="drawer-raw-json" class="p-md rounded bg-light-surface-container-low dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface overflow-x-auto whitespace-pre-wrap break-all" data-design-text-token="mono-sm">{}</pre>
         </section>
       </div>
     </aside>
@@ -1086,12 +1111,52 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       });
     }
 
-    // First line only, at most 50 Unicode code points including the ellipsis.
+    // First line only; width truncation is handled by CSS on the SQL column.
     function sqlPreview(sql) {
-      if (!sql) return '';
-      const line = String(sql).split(/\r?\n/)[0];
-      const chars = Array.from(line);
-      return chars.length <= 50 ? line : chars.slice(0, 49).join('') + '…';
+      return sql ? String(sql).split(/\r?\n/)[0] : '';
+    }
+
+    // Local, offline syntax highlighting. Every character passes through esc()
+    // before being wrapped by our own spans, so SQL text is never parsed as HTML.
+    const SQL_KEYWORDS = new Set((
+      'SELECT FROM WHERE INSERT INTO VALUES UPDATE SET DELETE CREATE TABLE INDEX VIEW ALTER DROP RENAME TRUNCATE ' +
+      'SHOW DESCRIBE DESC EXPLAIN ANALYZE WITH AS JOIN LEFT RIGHT INNER OUTER ON GROUP BY ORDER HAVING LIMIT OFFSET ' +
+      'AND OR NOT IN IS NULL LIKE BETWEEN EXISTS UNION ALL DISTINCT CASE WHEN THEN ELSE END PRIMARY KEY FOREIGN ' +
+      'REFERENCES DEFAULT AUTO_INCREMENT UNIQUE COUNT SUM MAX MIN AVG INT VARCHAR DECIMAL DATETIME TIMESTAMP TRUE FALSE'
+    ).split(' '));
+
+    function highlightSQL(text) {
+      const re = /('(?:\\.|''|[^'\\])*'|"(?:\\.|""|[^"\\])*"|`(?:``|[^`])*`|--[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/|\b\d+(?:\.\d+)?\b|[A-Za-z_][A-Za-z0-9_$]*)/g;
+      let out = '', last = 0, m;
+      while ((m = re.exec(text)) !== null) {
+        out += esc(text.slice(last, m.index));
+        const t = m[0];
+        let cls = '';
+        if (t[0] === "'" || t[0] === '"' || t[0] === '`') cls = 'tok-str';
+        else if (t.startsWith('--') || t.startsWith('#') || t.startsWith('/*')) cls = 'tok-com';
+        else if (/^\d/.test(t)) cls = 'tok-num';
+        else if (SQL_KEYWORDS.has(t.toUpperCase())) cls = 'tok-kw';
+        out += cls ? '<span class="' + cls + '">' + esc(t) + '</span>' : esc(t);
+        last = re.lastIndex;
+      }
+      return out + esc(text.slice(last));
+    }
+
+    function highlightJSON(text) {
+      const re = /("(?:\\.|[^"\\])*"\s*:)|("(?:\\.|[^"\\])*")|\b(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b|\b(true|false|null)\b/g;
+      let out = '', last = 0, m;
+      while ((m = re.exec(text)) !== null) {
+        out += esc(text.slice(last, m.index));
+        const t = m[0];
+        if (m[1]) {
+          out += '<span class="tok-key">' + esc(t.slice(0, -1)) + '</span>' + esc(t.slice(-1));
+        } else {
+          const cls = m[2] ? 'tok-str' : m[3] ? 'tok-num' : 'tok-bool';
+          out += '<span class="' + cls + '">' + esc(t) + '</span>';
+        }
+        last = re.lastIndex;
+      }
+      return out + esc(text.slice(last));
     }
 
     // Four mutually exclusive states decided by the event itself.
@@ -1395,7 +1460,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       document.getElementById('zone-label').textContent = zoneChoice === 'browser' ? `Browser time (${offset})` : zone;
       document.getElementById('zone-hint').textContent = zoneChoice === 'browser' ? zone : offset;
       document.getElementById('generated-at').textContent = `${formatTime(Date.parse(REPORT.GeneratedAt))} ${zone}`;
-      if (reportBounds) document.getElementById('range-latest').textContent = `${formatTime(reportBounds.end)} ${zone}`;
       for (const key of ['from', 'to']) {
         document.getElementById('calendar-' + key).setAttribute('aria-label', `${key} date and time (${zone})`);
       }
@@ -1475,6 +1539,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         else localStorage.setItem(zoneKey, choice);
       } catch { /* Keep the selection for this page when storage is blocked. */ }
       updateZoneLabels();
+      updateRangeNow();
       updateRangeLabels();
       for (const { field, text, ms } of drafts) {
         field.value = localRangeInput(text, ms);
@@ -1491,18 +1556,20 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       return formatTime(ms, text.includes('.'));
     }
 
-    function parseRangeTime(text, upper = false) {
-      if (text === 'now') return reportBounds.end;
+    function readRangeField(text, upper, now = Date.now()) {
+      if (text === 'now') return now;
       const relative = /^now-(\d+)([smhdw])$/.exec(text);
       if (relative) {
         const seconds = { s: 1, m: 60, h: 3600, d: 86400, w: 604800 };
-        const ms = reportBounds.end - Number(relative[1]) * seconds[relative[2]] * 1000;
+        const ms = now - Number(relative[1]) * seconds[relative[2]] * 1000;
         return ms >= Date.parse('0001-01-01T00:00:00Z') ? ms : NaN;
       }
       // Validate the wall-clock fields before applying a zone. An explicit Z
       // always denotes UTC, including when pasting an original event timestamp.
       const absolute = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?Z?$/.exec(text);
       if (!absolute) return NaN;
+      // Only unchanged absolute times can hide milliseconds or one side of a DST fold.
+      if (text === state.rangeInputs[upper ? 'to' : 'from']) return upper ? state.bounds.end : state.bounds.start;
       const fraction = absolute[3] ? absolute[3].padEnd(3, '0') : upper ? '999' : '000';
       const iso = `${absolute[1]}T${absolute[2]}.${fraction}Z`;
       const ms = Date.parse(iso);
@@ -1513,12 +1580,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       const offsets = new Set([offsetAt(ms - 86400000), offsetAt(ms + 86400000)]);
       const matches = [...offsets].map(offset => ms - offset).filter(t => t + offsetAt(t) === ms);
       return matches.length === 1 ? matches[0] : NaN;
-    }
-
-    function readRangeField(text, upper) {
-      // An unchanged field can hide milliseconds or denote one side of a DST fold.
-      if (text === state.rangeInputs[upper ? 'to' : 'from']) return upper ? state.bounds.end : state.bounds.start;
-      return parseRangeTime(text, upper);
     }
 
     for (const [key, label] of Object.entries(quickRanges)) {
@@ -1543,12 +1604,17 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
     rangeSearch.addEventListener('input', filterQuickRanges);
 
+    function updateRangeNow() {
+      document.getElementById('range-latest').textContent = `${formatTime(Date.now())} ${zone}`;
+    }
+
     function prepareRangeMenu() {
       rangeFrom.value = state.rangeInputs.from;
       rangeTo.value = state.rangeInputs.to;
       rangeForm.querySelectorAll('[type="datetime-local"]').forEach(input => input.classList.add('picker-anchor'));
       rangeError.hidden = true;
       rangeSearch.value = '';
+      updateRangeNow();
       filterQuickRanges();
     }
 
@@ -1577,7 +1643,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     rangeForm.addEventListener('submit', event => {
       event.preventDefault();
       const from = rangeFrom.value.trim(), to = rangeTo.value.trim();
-      const start = readRangeField(from, false), end = readRangeField(to, true);
+      const now = Date.now();
+      const start = readRangeField(from, false, now), end = readRangeField(to, true, now);
       if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) {
         rangeError.textContent = start > end ? 'To must be at or after From.'
           : `Use YYYY-MM-DD HH:mm:ss (${zone}), now, or now-5m. For skipped or repeated times use UTC with Z.`;
@@ -1597,18 +1664,19 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       return `${date.format(start)} – ${date.format(end)}`;
     }
 
-    function setDateRange(range, customBounds, inputs) {
+    function setDateRange(range, bounds, inputs) {
       closeDropdown(true);
       state.range = range;
       if (range === 'All') {
         state.bounds = reportBounds;
         state.rangeInputs = { from: '', to: '' };
-      } else if (range === 'Custom') {
-        state.bounds = customBounds;
+      } else if (bounds) {
+        state.bounds = bounds;
         state.rangeInputs = inputs;
       } else {
+        const end = Date.now();
         state.rangeInputs = { from: 'now-' + range, to: 'now' };
-        state.bounds = { start: parseRangeTime(state.rangeInputs.from), end: reportBounds.end };
+        state.bounds = { start: readRangeField(state.rangeInputs.from, false, end), end };
       }
       for (const button of rangeOptions.children) {
         button.setAttribute('aria-pressed', String(button.dataset.range === range));
@@ -1639,7 +1707,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     }
 
     const eventsScroll = document.getElementById('events-scroll');
-    const eventsHeader = eventsScroll.querySelector('thead');
+    const eventsHeader = eventsScroll.querySelector('thead th');
 
     function updateEventRowHeight() {
       const available = eventsScroll.clientHeight - eventsHeader.getBoundingClientRect().height;
@@ -2214,7 +2282,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       if (pageRows.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="13" class="px-md py-xl text-center">
+            <td colspan="12" class="px-md py-xl text-center">
               <span class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">${AUDIT_EVENTS.length ? 'No audit events match the active filters.' : 'No event details available.'}</span>
             </td>
           </tr>`;
@@ -2222,9 +2290,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       }
 
       tbody.innerHTML = pageRows.map((row, idx) => {
-        const stripe = idx % 2 === 0
-          ? 'bg-light-surface-container dark:bg-dark-surface-container'
-          : 'bg-light-surface-container-low dark:bg-dark-surface-container-low';
         const statusBadge = row.ok
           ? `<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-success-container dark:bg-dark-success-container text-light-on-success-container dark:text-dark-on-success-container">
                <span class="material-symbols-outlined" style="font-size: 13px;">check_circle</span>
@@ -2237,27 +2302,22 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         const truncTag = row.truncated
           ? `<span class="ml-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" title="Result truncated: ${esc(row.truncation_reasons.join(', '))}">trunc</span>`
           : '';
-        const errClass = row.error && row.error !== '-'
-          ? 'text-light-error dark:text-dark-error'
-          : 'text-light-on-surface-variant dark:text-dark-on-surface-variant';
-        const errorText = row.error && row.error !== '-' ? esc(row.error) : '-';
-        const sqlText = esc(sqlPreview(row.sql));
+        const sqlText = highlightSQL(sqlPreview(row.sql));
 
         return `
-          <tr data-row-index="${start + idx}" tabindex="0" class="${stripe} cursor-pointer hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ease-state-change">
+          <tr data-row-index="${start + idx}" tabindex="0" class="cursor-pointer">
             <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md" title="${esc(timestampHint(row.timestamp))}">${formatTime(Date.parse(row.timestamp))}</span></td>
-            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">${esc(row.run_id)}</span></td>
-            <td class="px-sm py-sm whitespace-nowrap"><span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">${esc(row.client)}</span></td>
-            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-md">${esc(row.source)}</span></td>
-            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.tool)}</span></td>
-            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${esc(row.operation || '-')}</span></td>
-<td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${esc(row.sql_risk || '-')}</span></td>
-            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">${sqlText}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md" title="${esc(row.run_id)}">${esc(row.run_id)}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap" title="${esc(row.client)}"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.client)}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap" title="${esc(row.source)}"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.source)}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap" title="${esc(row.tool)}"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.tool)}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap" title="${esc(row.operation || '-')}"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.operation || '-')}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap" title="${esc(row.sql_risk || '-')}"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md">${esc(row.sql_risk || '-')}</span></td>
+            <td class="px-sm py-sm whitespace-nowrap"><span class="sql-cell font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-md" title="${esc(row.sql || '')}">${sqlText}</span></td>
             <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.rows)}</span>${truncTag}</td>
             <td class="px-sm py-sm whitespace-nowrap text-right font-mono text-mono-md tabular-nums">${formatBytes(row.response_bytes)}</td>
             <td class="px-sm py-sm whitespace-nowrap text-right"><span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">${esc(row.duration_ms)} ms</span></td>
             <td class="px-sm py-1.5 whitespace-nowrap">${statusBadge}</td>
-            <td class="px-sm py-sm whitespace-nowrap"><span class="font-mono text-mono-md ${errClass}" data-design-text-token="mono-md">${errorText}</span></td>
           </tr>`;
       }).join('');
     }
@@ -2304,7 +2364,9 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       document.getElementById('drawer-source').textContent = row.source;
       document.getElementById('drawer-tool').textContent = row.tool;
       document.getElementById('drawer-operation').textContent = row.operation ?? '-';
-      document.getElementById('drawer-sql').textContent = sqlDrawerText(row);
+      const sqlBox = document.getElementById('drawer-sql');
+      if (row.sql) sqlBox.innerHTML = highlightSQL(String(row.sql));
+      else sqlBox.textContent = sqlDrawerText(row);
 
       document.getElementById('drawer-rows').textContent = row.rows;
       document.getElementById('drawer-duration').textContent = row.duration_ms;
@@ -2314,7 +2376,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       document.getElementById('drawer-cell-count').textContent = row.truncated_cell_count ?? '—';
       document.getElementById('drawer-error').textContent = row.error ?? '-';
 
-      document.getElementById('drawer-raw-json').textContent = JSON.stringify(row, null, 2);
+      document.getElementById('drawer-raw-json').innerHTML = highlightJSON(JSON.stringify(row, null, 2));
 
       document.getElementById('inspect-drawer-root').removeAttribute('hidden');
     }
@@ -2349,6 +2411,15 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       setTimeout(() => {
         if (request === copyRequest) icon.textContent = 'content_copy';
       }, 1200);
+    }
+
+    function toggleSidebar() {
+      const panel = document.getElementById('tab-panel-events');
+      const hidden = panel.classList.toggle('sidebar-hidden');
+      const btn = document.getElementById('sidebar-toggle');
+      btn.setAttribute('aria-expanded', String(!hidden));
+      document.getElementById('sidebar-toggle-label').textContent = hidden ? 'Show stats' : 'Hide stats';
+      updateEventRowHeight();
     }
 
     populateFilterOptions();
