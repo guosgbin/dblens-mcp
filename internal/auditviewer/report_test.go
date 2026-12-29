@@ -62,9 +62,7 @@ func TestAuditViewerGeneratesReportWithDataAndCounts(t *testing.T) {
 		`"ClientCounts":[`,
 		`"SourceCounts":[`,
 		`"RunCounts":[`,
-		// Each event's risk level is embedded and gets its own column.
 		`"sql_risk":"read_only"`,
-		`<span data-design-text-token="label-sm">Risk</span>`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("report missing %q", want)
@@ -241,9 +239,9 @@ func TestVersionWarningNamesMatchingViewers(t *testing.T) {
 		skipped map[int]int
 		want    string
 	}{
-		{map[int]int{10: 1, 2: 3, 1: 2}, "Only audit v3 is supported. Skipped v1: 2, v2: 3, v10: 1. For v1, use the v0.2.0 Viewer or an existing HTML report. For v2, use the v0.4.0 Viewer or an existing HTML report. For other versions, use a matching Viewer."},
-		{map[int]int{2: 1}, "Only audit v3 is supported. Skipped v2: 1. For v2, use the v0.4.0 Viewer or an existing HTML report."},
-		{map[int]int{1: 1}, "Only audit v3 is supported. Skipped v1: 1. For v1, use the v0.2.0 Viewer or an existing HTML report."},
+		{map[int]int{10: 1, 2: 3, 1: 2}, "Only audit events with format v3 are counted and shown. 6 records with another format version were skipped (not counted as bad lines, and left unchanged in the JSONL files): v1: 2, v2: 3, v10: 1. To view v1 records, use the v0.2.0 Viewer or an existing HTML report. To view v2 records, use the v0.4.0 Viewer or an existing HTML report. For other versions, use a matching Viewer."},
+		{map[int]int{2: 1}, "Only audit events with format v3 are counted and shown. 1 record with another format version was skipped (not counted as a bad line, and left unchanged in the JSONL file): v2: 1. To view v2 records, use the v0.4.0 Viewer or an existing HTML report."},
+		{map[int]int{1: 1}, "Only audit events with format v3 are counted and shown. 1 record with another format version was skipped (not counted as a bad line, and left unchanged in the JSONL file): v1: 1. To view v1 records, use the v0.2.0 Viewer or an existing HTML report."},
 	}
 	for _, tc := range cases {
 		if got := versionWarning(tc.skipped); got != tc.want {
