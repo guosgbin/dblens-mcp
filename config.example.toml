@@ -1,73 +1,169 @@
-# Copy to config.toml and fill it in; each user keeps their own copy.
-# Inject passwords/passphrases (and other connection or SSH fields) from the client environment via ${ENV_VAR}; do not store plaintext.
-# ${ENV_VAR} must be set and non-empty; use "" for an intentionally empty value.
+# DB Lens MCP Server configuration example
+#
+# Copy this file to config.toml, edit [source], and set DB_PASSWORD in the
+# environment of the MCP client that launches DB Lens. The client runs:
+#
+#   dblens-mcp --config /path/to/config.toml
+#
+# DB Lens starts in read-only mode. Restart it after editing the file.
+# Unknown keys prevent startup.
+#
+# Use ${ENV_VAR} in MySQL and SSH connection strings, not in numeric fields
+# or the audit label. Referenced variables must be set and non-empty.
+# Use "" for an intentionally empty value. Keep passwords and passphrases
+# out of this file.
+
+# -----------------------------------------------------------------------------
+# MySQL Connection
+# -----------------------------------------------------------------------------
 
 [source]
-# Optional source alias for audit logs. Works with either DSN or individual fields.
-# Defaults to unknown; it is never inferred from connection details.
-# Use 1-64 ASCII letters, digits, underscores, dots or hyphens. Do not put credentials here.
-name = "mysql-name"
 
-# Option 1: full DSN (choose one)
-# dsn = "app:${DB_PASSWORD}@tcp(127.0.0.1:3306)/appdb?parseTime=true"
-# Option 2: individual fields (choose one)
+# Optional label for audit logs and reports. Defaults to "unknown" and is
+# never inferred from the connection. Do not include credentials.
+# Use 1 to 64 ASCII letters, digits, underscores, dots or hyphens.
+name = "mysql-dev"
+
+# Connect with a dedicated MySQL account with only the privileges you need.
+# For the port, use 1 to 65535. Omit it or set it to 0 to use 3306.
 host = "127.0.0.1"
-# port: 0 or omitted uses the driver default (3306); otherwise 1–65535.
 port = 3306
 database = "appdb"
 user = "app_ro"
 password = "${DB_PASSWORD}"
 
-# Optional: reach MySQL through a bastion host
+# Alternatively, use a MySQL DSN that includes the database name.
+# Comment out all five fields above (host, port, database, user and password)
+# before uncommenting dsn. You can keep name with either connection method.
+#
+# dsn = "app_ro:${DB_PASSWORD}@tcp(127.0.0.1:3306)/appdb?parseTime=true"
+
+# -----------------------------------------------------------------------------
+# SSH Tunnel
+# -----------------------------------------------------------------------------
+
+# Optional. To use a bastion host, uncomment the section header and the
+# connection fields below, then choose one authentication method.
+# The MySQL address must be reachable from the bastion host. In particular,
+# 127.0.0.1 refers to the bastion host, not the machine running DB Lens.
+
 # [source.ssh]
 # host = "bastion.example.com"
 # port = 22
 # user = "deploy"
-# key = "~/.ssh/id_ed25519"          # Choose either key or agent; if neither is set, SSH_AUTH_SOCK is used
-# agent = "${SSH_AUTH_SOCK}"         # Alternative to key; passphrase is used only with key
+
+# Replace the placeholder with the host key fingerprint from a trusted source.
+# WARNING: Without a fingerprint, DB Lens does not verify the bastion host's
+# identity. A mismatched fingerprint prevents the connection.
+#
+# host_key_fingerprint = "SHA256:..."
+
+# Option 1: Authenticate with a private key. Set passphrase only if the key
+# is encrypted. Leave agent commented out.
+#
+# key = "~/.ssh/id_ed25519"
 # passphrase = "${SSH_KEY_PASSPHRASE}"
-# host_key_fingerprint = "SHA256:..." # Strongly recommended
+
+# Option 2: Use an SSH agent instead of a private key file.
+# Leave key and passphrase commented out. If neither key nor agent is set,
+# DB Lens uses the socket specified by SSH_AUTH_SOCK.
+#
+# agent = "${SSH_AUTH_SOCK}"
+
+# -----------------------------------------------------------------------------
+# Query Limits
+# -----------------------------------------------------------------------------
 
 [limits]
-# Restart to apply changes. Configs that omit these keys inherit the defaults; unknown keys are rejected.
-# query accepts positive integers max_rows and timeout_secs (seconds) to
-# lower these limits for one call. An earlier caller deadline still wins.
-# query_timeout: 1s–5m; max_rows: 1–10000. No LIMIT is added to the SQL.
-query_timeout = "10s"
-max_rows = 1000
-pool_max_connections = 10  # 1–100
 
-# query only; neither setting can be overridden per request.
-# truncated can combine rows, cell_chars and result_bytes; see README.
-max_cell_chars = 1000      # 0–100000 Unicode code points; 0 disables only text shortening
-max_result_bytes = 262144  # 1024–16777216 UTF-8 bytes of result JSON, including metadata
+# Timeout for a database operation. An earlier caller deadline takes precedence.
+# The query tool accepts a shorter timeout_secs in whole seconds per call.
+# Range: 1s to 5m.
+query_timeout = "10s"
+
+# Maximum rows returned by query and maximum page size for list_tables.
+# The query tool accepts a lower max_rows for a single call. This does not
+# add LIMIT to the SQL or guarantee that MySQL scans fewer rows.
+# Range: 1 to 10000.
+max_rows = 1000
+
+# Maximum number of open MySQL connections in this process's pool.
+# Range: 1 to 100.
+pool_max_connections = 10
+
+# The next two limits apply only to query and cannot be changed per call.
+# A result can hit multiple limits. Check all entries in truncation_reasons.
+
+# Maximum Unicode code points per text cell. Set to 0 to disable text
+# truncation without disabling the total result size limit.
+# Range: 0 to 100000.
+max_cell_chars = 1000
+
+# Maximum size of the result JSON in UTF-8 bytes, including escaped values
+# and truncation metadata but excluding the MCP envelope.
+# Default: 262144 bytes (256 KiB). This limit cannot be disabled.
+# Range: 1024 to 16777216 (1 KiB to 16 MiB).
+max_result_bytes = 262144
+
+# -----------------------------------------------------------------------------
+# Security and Permissions
+# -----------------------------------------------------------------------------
+
+# All switches are off by default. Only the five read-only tools are then
+# available. These settings do not replace MySQL account permissions.
 
 [capabilities]
-# A switch is authorization: write = true also enables the execute tool; explain_analyze = true works the same way.
-# With no switches, only the five read-only tools are available.
-# Cancelling a write does not guarantee rollback; never retry automatically.
+
+# Enable the execute tool for ordinary writes, such as INSERT ... VALUES
+# and single-table UPDATE or DELETE with an effective WHERE clause.
+#
+# WARNING: Cancelling a write or reaching a timeout does not guarantee a
+# rollback. Never retry a write automatically.
 write = false
-# Ordinary writes (INSERT ... VALUES, a single-table UPDATE or DELETE with an effective WHERE) need write = true.
-# High-risk statements (structure changes, REPLACE, INSERT ... SELECT, UPDATE or DELETE without an effective WHERE)
-# additionally need dangerous_write = true. It has no effect unless write = true.
+
+# Allow high-risk writes, including schema changes, REPLACE, INSERT ... SELECT
+# and UPDATE or DELETE without an effective WHERE clause.
+#
+# Requires write = true. This switch has no effect on its own.
 dangerous_write = false
-# query accepts ordinary EXPLAIN estimates. The explain tool runs EXPLAIN ANALYZE, which actually executes the query.
+
+# Enable the explain tool to run EXPLAIN ANALYZE, which executes the query.
+# For estimates only, use plain EXPLAIN through the query tool. The query
+# tool always rejects EXPLAIN ANALYZE, even when this switch is on.
 explain_analyze = false
-# With cross_database = false, a statement may only name the database configured under [source]. That name is compared
-# with regard to letter case, and information_schema is always allowed. Set true to let statements reach other databases.
+
+# Allow statements to access other databases. When off, database names must
+# match the configured name exactly, including case. DB Lens always allows
+# access to information_schema.
 cross_database = false
 
-# Optional: create a separate audit file per gateway process, not per prompt or conversation.
-# Existing configs need no changes; startup fails if the directory is unwritable or unsafe.
+# -----------------------------------------------------------------------------
+# Audit Logging
+# -----------------------------------------------------------------------------
+
+# Omitting this section keeps logging enabled with the defaults below.
+# Each DB Lens process creates a local JSONL file on its first audit event,
+# not on every prompt or conversation. These records are local history,
+# not compliance evidence or proof that a transaction committed.
+
 [audit]
-# Defaults to <home>/.dblens-mcp/audit (Windows: %USERPROFILE%\.dblens-mcp\audit).
-# Relative paths resolve against this config file's directory, not the process working directory.
-# Use a dedicated directory: cleanup deletes old files here, including generated reports.
+
+# Relative paths resolve from the directory containing this configuration
+# file. The server will not start if the audit directory is unsafe or not
+# writable. On Windows, ~/ refers to the user's profile directory.
+#
+# WARNING: Use a dedicated directory. Cleanup recursively deletes ALL expired
+# files, including unrelated files and generated HTML reports. Save reports
+# you want to keep outside this directory.
 dir = "~/.dblens-mcp/audit"
-# Defaults to 30 days; 0 disables automatic cleanup while audit logging continues.
+
+# At startup, remove files last modified more than this many days ago.
+# Set to 0 to disable automatic cleanup without disabling logging.
 retention_days = 30
-# Default false. Explicitly true records the verbatim SQL submitted to query/execute/explain
-# in this local audit file (including refused calls); the SQL may contain sensitive literals.
-# Diagnostic logs, tool responses and error messages never print raw SQL.
+
+# Record SQL text verbatim for query, execute and explain calls, including
+# rejected statements. SQL text larger than 1 MiB is omitted, not truncated.
+#
+# WARNING: SQL may contain sensitive data or credentials. The text can appear
+# in both local logs and generated HTML reports. Review both before sharing.
 record_sql = false
-# Local operation history only; not compliance evidence or proof of database commits; see README.

@@ -1,161 +1,212 @@
-# DB Lens MCP Server (`dblens-mcp`)
+<h1 align="center">DB Lens MCP Server</h1>
 
-[English](README.md)
+<p align="center">让 AI 助手直接查找 MySQL 表和字段、查看索引、执行查询。<br>默认只读，写入需授权，工具调用可在本地回看。</p>
 
-`dblens-mcp` 是一个 Go 编写的 MySQL MCP server。它通过 stdio 暴露工具，默认只读；写入和 `EXPLAIN ANALYZE` 由显式能力开关授权，并生成有界的本地调用日志。
+<p align="center">
+  <a href="https://github.com/guosgbin/dblens-mcp/releases"><img alt="下载发行版" src="https://img.shields.io/badge/GitHub-Releases-24292f"></a>
+  <a href="go.mod"><img alt="从源码构建需要 Go 1.27.3 或更高版本" src="https://img.shields.io/badge/Go-1.27.3%2B-007d9c"></a>
+  <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/License-MIT-yellow"></a>
+</p>
 
-> 当前范围：仅支持 MySQL 的 stdio MCP server。SQL 优化建议、打分和 Redis 支持是规划方向，尚未实现。
+<p align="center">
+  <a href="#快速开始">快速开始</a> · <a href="#使用示例">使用示例</a> · <a href="#mcp-工具">MCP 工具</a> · <a href="#安全与权限">安全与权限</a> · <a href="#审计查看器">审计查看器</a> · <a href="#参考文档">参考文档</a>
+</p>
 
-## 功能
+<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 
-- 基于 `mcp-go` v1.10.0 的 MCP stdio 传输。
-- 默认只读；写入和 `EXPLAIN ANALYZE` 工具由显式能力开关授权。写入分为两层：普通写入需要 `write`，高危语句还需要 `dangerous_write`。
-- 模式智能：`search_schema` 按关键词搜索表/字段名与注释；`get_schema_context` 一次获取最多 8 张表的结构。
-- SQL 护栏：每条语句都会被解析，按语句的结构而不是开头的词判断类型。只允许单语句，禁止服务端文件访问；`query` 拒绝带行锁的查询和 `EXPLAIN ANALYZE`。无法解析为一条 MySQL 语句的文本会被拒绝。
-- 数据库范围：未开启 `cross_database`（默认）时，语句只能访问配置中指定的数据库；`information_schema` 不受限制。
-- 支持直连 MySQL 或通过 SSH 跳板机连接（私钥或 agent）。
-- 严格 TOML 配置：未知字段启动失败；连接和 SSH 字段支持 `${ENV_VAR}`，缺失变量启动失败。
-- 结果三层限流：行数、单元格字符数、总字节数；通过 `truncation_reasons` 告诉调用方下一步怎么取。
-- 本地 JSONL 调用日志只记录有界元数据，包括每次 SQL 调用的语句类型和风险等级；默认不保存 SQL、结果值、凭据或原始错误。显式开启 `[audit] record_sql = true` 后，仅本地审计文件按提交原文记录 SQL（可能包含业务敏感数据或凭据），需自行管理该文件。
-- 审计查看器可从 v3 日志生成 HTML 报告，展示返回大小、截断统计和开启开关时记录的 SQL 摘要与完整原文。
-- MCP Server 模式下，stdout 只承载 MCP 协议消息，诊断信息写入 stderr。
+## 核心特性
 
-## 环境要求
+- **默认只读**：接入后即可查看表结构和查询数据。写入和 `EXPLAIN ANALYZE` 需要显式开启，高风险写入还需额外授权。
+- **结构检索**：不知道表名也能按字段名或注释查找，一次最多获取 8 张表的结构。
+- **SQL 检查**：按语句结构判断操作类型、风险等级和访问范围，拒绝多条语句和带锁查询。
+- **结果限制**：分别限制返回行数、单元格字符数和响应大小，避免一次查询占用过多上下文。
+- **内网访问**：支持直连 MySQL，也可以通过 SSH 跳板机连接，使用私钥或 SSH Agent 认证。
+- **本地审计**：记录工具调用、耗时和错误类别，默认不保存 SQL 原文或查询结果值。
+- **本地 HTML 报告**：将本地调用记录生成 HTML 文件，在浏览器中搜索、筛选和查看统计。
 
-- 从源码构建：Go 1.27.2 或更高版本。
-- 使用 MCP Server：可连接的 MySQL 账号和数据库，以及支持启动 stdio 服务的 MCP 客户端。
+## 产品预览
+
+为什么 `EXPLAIN ANALYZE` 一次失败、一次成功？下图最后两行给出了线索：`query` 拒绝了请求，而单独授权的 `explain` 实际执行了查询。在 **Events** 中点击一行即可查看调用详情。
+
+![审计查看器的事件明细：按时间查看工具、操作、返回行数、耗时和状态](docs/images/audit-viewer-events.png)
 
 ## 快速开始
 
+准备一个可访问 MySQL 的**专用只读账号**，以及一个能启动本地 `stdio` 服务的 MCP 客户端。以下步骤以直连 MySQL 为例。
+
+### 1. 获取 DB Lens
+
+从 [GitHub Releases](https://github.com/guosgbin/dblens-mcp/releases) 下载适合系统和架构的压缩包，解压得到 `dblens-mcp`（Windows 为 `dblens-mcp.exe`）。使用预编译版本不需要安装 Go。
+
+本文描述当前源码。使用发行版时，请对照同一版本的 README 和示例配置；旧版遇到不认识的配置项会拒绝启动。
+
+<details>
+<summary>从源码构建（Go 1.27.3 或更高版本）</summary>
+
 ```bash
+git clone https://github.com/guosgbin/dblens-mcp.git
+cd dblens-mcp
 go build -o dblens-mcp .
-cp config.example.toml config.toml
-export DB_PASSWORD='your-password'
-./dblens-mcp --config ./config.toml
 ```
 
-启动 MCP Server 时必须指定 `--config`。只支持 `--transport stdio`。
+Windows 上将输出文件名改为 `dblens-mcp.exe`。
 
-退出码：`0` 正常，`1` 运行时错误，`2` 参数或配置错误。
+</details>
 
-## MCP 客户端配置
+### 2. 配置 MySQL
+
+新建 `config.toml`，将下面的地址、端口、数据库和用户名换成自己的连接信息。保留 `${DB_PASSWORD}`，由 DB Lens 在启动时读取环境变量。
+
+```toml
+[source]
+host = "127.0.0.1"
+port = 3306
+database = "appdb"
+user = "app_ro"
+password = "${DB_PASSWORD}"
+```
+
+需要使用 DSN 或 SSH 跳板机？参见[完整配置示例](config.example.toml)。修改配置后需重启 DB Lens。
+
+> [!WARNING]
+> 审计日志默认保存在 `~/.dblens-mcp/audit`。如需修改 `audit.dir`，请选用独立目录。服务启动时会递归删除该目录及子目录中超过 30 天未修改的**所有文件**，包括 HTML 报告。可用 `retention_days` 调整保留天数，设为 `0` 只关闭清理，不关闭日志。
+
+### 3. 接入 MCP 客户端
+
+在客户端中添加本地 `stdio` 服务。对于使用 `mcpServers` 的客户端，可参考以下配置。请将程序和配置文件的路径都替换为**绝对路径**。
 
 ```json
 {
   "mcpServers": {
     "dblens-mcp": {
       "command": "/absolute/path/to/dblens-mcp",
-      "args": ["--config", "/absolute/path/to/config.toml"],
-      "env": {
-        "DB_PASSWORD": "your-password"
-      }
+      "args": ["--config", "/absolute/path/to/config.toml"]
     }
   }
 }
 ```
 
-建议通过客户端环境注入密钥，不要在配置文件中写明文密码。
+通过客户端的密钥或环境变量设置，将 `DB_PASSWORD` 传给它启动的 DB Lens 进程。变量缺失或为空时，服务不会启动。仅在另一个终端中执行 `export` 不会改变已运行客户端的环境。
 
-## 工具
+保存配置并重新连接。**由客户端启动 DB Lens**，不需要另开终端常驻运行。
 
-| 工具 | 可用条件 | 说明 |
-|---|---|---|
-| `list_tables` | 始终可用 | 列出表、类型与注释，支持游标分页 |
-| `describe_table` | 始终可用 | 查看列（含注释）、索引、外键与表注释，可选返回建表语句 |
-| `search_schema` | 始终可用 | 按关键词搜索表/字段名及注释 |
-| `get_schema_context` | 始终可用 | 一次获取最多 8 张表的结构上下文 |
-| `query` | 始终可用 | 执行只读 SQL 查询 |
-| `execute` | `capabilities.write = true`；高危语句还需要 `capabilities.dangerous_write = true` | 执行写入 SQL |
-| `explain` | `capabilities.explain_analyze = true` | 执行 `EXPLAIN ANALYZE`；查询会真实执行 |
+### 4. 验证第一次调用
 
-只有已开启的工具会被注册。未注册的工具会在到达处理器之前被拒绝。
+向 AI 助手发送：
 
-默认 `tools/list` 返回前五个工具。开启任一能力会增加一个工具，两项全开共七个。注解是给客户端的提示，不授予权限。用 `query` 执行普通 `EXPLAIN SELECT ...` 查看预估计划；`query` 拒绝 `EXPLAIN ANALYZE`，即使已开启会真实执行查询的 `explain` 工具。
+> 请调用 `list_tables`，列出当前数据库中可见的表及其注释。只查看结构，不查询表里的数据。
 
-### 控制查询结果
+在客户端中确认 `list_tables` 调用成功。返回结果包含表名、类型和注释；没有可见表时，列表可以为空。
 
-先选需要的列，再限制行数。下面是 `tools/call` 的 `params`，假设 `orders.id` 是唯一主键：
+- **找不到工具**：检查两个绝对路径、进程是否获得 `DB_PASSWORD`，以及客户端记录的标准错误输出。
+- **能看到工具，但调用失败**：检查 MySQL 地址、账号权限和网络连通性。客户端发现工具并不代表已经连通数据库。
 
-```json
-{"name":"query","arguments":{"sql":"SELECT id, note FROM orders ORDER BY id","max_rows":2,"timeout_secs":3}}
-```
+## 使用示例
 
-`sql` 仍是唯一必填项。`max_rows` 和 `timeout_secs`（秒）传入时必须是正整数；`null` 等同省略，0、负数、小数、布尔值或字符串会返回 `invalid_input`。省略时用全局值，超出时取全局上限；父请求更早到期则以它为准。`max_rows` 不会自动补 `LIMIT`，也不保证减少数据库扫描量。
+假设你要查最近的订单，但不清楚表名。可以分几步让助手先了解结构，再按需读取数据：
 
-完整响应仍只有 `rows`、`row_count`（实际返回行数，不是总数）和 `truncated: false`。`truncated: true` 不只表示超行数。检查 `truncation_reasons` 的**所有**原因：
+| 目的 | 可以这样问 |
+| --- | --- |
+| 找表 | 搜索名称或注释包含「订单」的表和字段，列出可能的订单主表和明细表。 |
+| 核对关联 | 查看这两张表的字段、索引和外键。哪些关联有外键约束，哪些只是根据字段名推测的？ |
+| 取少量数据 | 从刚才确认的订单主表中，按创建时间倒序取最近 10 条，只返回订单编号、状态和创建时间。 |
+| 检查执行计划 | 对刚才的查询使用普通 `EXPLAIN`，说明预估扫描行数和使用的索引。不要执行 `EXPLAIN ANALYZE`。 |
 
-| 原因 | 下一步示例 |
-|---|---|
-| `rows` | 按稳定键继续。若上一批最后的 id 为 2：`SELECT id, note FROM orders WHERE id > 2 ORDER BY id LIMIT 2` |
-| `cell_chars` | 文本只有前缀，JSON 前缀不一定能解析。默认上限下读取下一段：`SELECT SUBSTRING(note, 1001, 1000) FROM orders WHERE id = 1` |
-| `result_bytes` | 只返回放得下的完整行，首行过大时可能返回 0 行。减少列和行：`SELECT id FROM orders WHERE id = 1` |
+## MCP 工具
 
-有 `cell_chars` 时，`truncated_cell_count` 是已返回行中被缩短的单元格总数。空间允许时，`truncated_cells` 最多列出前 20 个位置（从 0 开始的 `row` 和消歧后的 `column`）。主动取消为 `[cancelled]`，超时为 `[query_timeout]`，都不返回部分结果。**取消或超时不保证写入已回滚，不要自动重试写入。**
+默认注册以下 5 个工具：
 
-## 配置
+| 工具 | 用途 |
+| --- | --- |
+| `list_tables` | 分页列出表、类型和注释 |
+| `describe_table` | 查看字段、索引、外键和表注释，可选返回建表语句 |
+| `search_schema` | 按关键词搜索表名、字段名及注释 |
+| `get_schema_context` | 一次获取最多 8 张表的结构 |
+| `query` | 执行只读查询，或用普通 `EXPLAIN` 查看预估计划 |
 
-将 `config.example.toml` 复制为 `config.toml`。未知字段会导致启动失败。
+另有 2 个工具仅在[显式授权](#安全与权限)后注册：
 
-- `[source]`：`dsn` 和逐项配置二选一；`name` 是可选的审计标签；密钥使用 `${ENV_VAR}`。
-- `[limits]`：`query_timeout = "10s"`（1s–5m）、`max_rows = 1000`（1–10000）、`pool_max_connections = 10`。
-- 旧配置无需补键，重启后也会启用以下 `query` 专用默认值，单次请求不能覆盖：
-  - `max_cell_chars = 1000`（0–100000 个 Unicode 码点；0 仅关闭文本截断）。
-  - `max_result_bytes = 262144`（1024–16777216，不可关闭）。按 `content[0].text` 中业务 JSON 的 UTF-8 字节计，含转义和截断说明，不含 MCP 外层。
-- `[capabilities]`：`write`、`dangerous_write`、`explain_analyze` 和 `cross_database` 默认为 `false`。`dangerous_write` 只在 `write` 开启时生效。未开启 `cross_database` 时，语句只能访问配置中指定的数据库（库名区分大小写）；`information_schema` 不受限制。
-- `[audit]`：`record_sql` 默认为 `false`。设为 `true` 时，本地审计文件对 `query`、`execute`、`explain` 调用按提交原文记录 SQL（含被拒调用），并在 v3 事件中写入可选的 `sql` 与 `record_sql` 字段。SQL 原文可能含业务敏感数据或凭据，由开启者自行管理本地审计文件；诊断日志、工具响应与错误信息仍不输出原始 SQL。
-- `[audit]`：默认目录为 `<home>/.dblens-mcp/audit`；`retention_days` 默认为 `30`。
+| 工具 | 用途 | 所需开关 |
+| --- | --- | --- |
+| `execute` | 执行写入；高风险语句需要额外授权 | `write`；高风险另需 `dangerous_write` |
+| `explain` | 运行 `EXPLAIN ANALYZE`，**会实际执行查询** | `explain_analyze` |
 
-`audit.dir` 的相对路径以配置文件所在目录为基准。修改配置后需重启服务。
+<details>
+<summary>查询结果不完整？查看默认限制和续取方式</summary>
 
-> **请使用独立的审计目录。** 服务启动时会递归清理该目录及其子目录中超过 `retention_days` 天未修改的**所有文件**，包括 HTML 报告。需要长期保留的报告请保存到审计目录之外。设置 `retention_days = 0` 可关闭自动清理，不影响日志写入。
+`query` 默认超时 10 秒，最多返回 1,000 行，每个文本单元格最多 1,000 个 Unicode 码点，结果 JSON 最多 256 KiB。单次调用可用 `max_rows` 和 `timeout_secs` 降低行数与超时上限。`max_rows` 不会为 SQL 添加 `LIMIT`，也不保证减少数据库扫描量。
 
-## 审计日志
+`row_count` 是实际返回的行数。若 `truncated` 为 `true`，请检查 `truncation_reasons` 中的**所有原因**：
 
-启动时会用临时文件检查审计目录是否可写，检查后立即删除该临时文件。仅连接、握手或列出工具不会创建 JSONL 日志。首次写入有效审计记录时才创建本次运行的 JSONL 文件，后续调用共用该文件。
+| 原因 | 如何继续 |
+| --- | --- |
+| `rows` | 按主键等稳定且唯一的排序键，从上一批最后一条记录之后继续取数。 |
+| `cell_chars` | 文本只返回了前缀，可用 `SUBSTRING` 分段读取。不要把截断的 JSON 当作完整文档解析。 |
+| `result_bytes` | 减少列或行数。若第一行就超过上限，返回 0 行也不代表查询没有匹配结果。 |
 
-每个到达工具处理器的调用，无论成功还是失败，都记录一条审计事件。字段：
+</details>
 
-```text
-v, timestamp, run_id, seq, client, source, tool, operation, sql_risk, sql, record_sql, rows,
-duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated_cell_count
-```
+## 安全与权限
 
-```json
-{"v":3,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0}
-```
+DB Lens 默认不开放写入。即使客户端请求调用未启用的工具，也不会进入工具处理器。请同时限制 MySQL 账号的权限，不要用管理员账号代替授权配置。
 
-`sql_risk` 是语句的风险等级（`read_only`、`write` 或 `dangerous`）。语句没有风险等级时不记录，例如它无法被解析。
+| `[capabilities]` 开关 | 默认值 | 开启后允许的操作 |
+| --- | --- | --- |
+| `write` | `false` | 普通写入，例如单条 `INSERT ... VALUES` |
+| `dangerous_write` | `false` | 配合 `write` 允许表结构变更、无有效条件的更新或删除等高风险操作；单独开启无效 |
+| `explain_analyze` | `false` | 通过 `explain` 获取实际执行计划；`query` 仍拒绝 `EXPLAIN ANALYZE` |
+| `cross_database` | `false` | 访问配置库之外的数据库；`information_schema` 默认即可访问 |
 
-`sql` 与 `record_sql` 是 v3 的可选字段，仅在开启 `record_sql` 时写入：`record_sql: true` 标记每次 SQL 工具调用；当该次调用带有不超过 1 MiB 的 SQL 文本时，`sql` 保存逐字原文。报告中事件明细的 SQL 列只显示开头一行、最多 50 个字符，详情面板的 SQL 框展示完整原文。
+> [!CAUTION]
+> 写入请求取消或超时，**不代表数据库已经回滚**。请先核对实际结果，不要自动重试写入。
 
-这是本地操作历史，不是合规审计证据。默认不会记录 SQL 原文；开启 `record_sql` 后仅记录提交给工具的 SQL 原文，仍不记录结果值、凭据或原始错误。写入失败只会在 stderr 告警，不会改变工具响应。
+## 审计查看器
 
-只有成功的 `query` 才记录最后四项。失败只记录错误分类，不记录诊断正文。列名和 `truncated_cells` 位置不会进入日志或报告。
-
-## 审计日志查看器
-
-**升级提示：** v0.5.0 查看器只读 v3 日志。混合目录会跳过其他版本，并在 stderr 和页面按版本显示跳过数。若检测到其他版本且没有有效 v3，退出码为 1，不生成、打开或覆盖报告。查看 v1 请使用 v0.2.0 查看器或已有 HTML；查看 v2 请使用 v0.4.0 查看器；其他版本请使用匹配的查看器。`--version` 仅改变显示的程序版本。
-
-Events 的 Size 和 Truncated 筛选只适用于成功查询。打开详情可查看精确字节数、原因和计数。Statistics 的响应总量、均值和截断率也只统计成功查询，无样本时显示 `—`。
-
-![Audit Viewer - Events](docs/images/audit-viewer-events.png)
-
-![Audit Viewer - Statistics](docs/images/audit-viewer-statistics.png)
-
-从本地 JSONL 日志生成 HTML 报告，支持搜索、筛选、查看事件详情和统计图表。查看器将报告路径输出到 stdout，无需指定 `--config`，也无需连接 MySQL 或启动 MCP Server。
+完成第一次工具调用后，在可执行文件所在目录运行：
 
 ```bash
 ./dblens-mcp audit-viewer
-./dblens-mcp audit-viewer -dir /path/to/audit -output ./report.html
-./dblens-mcp audit-viewer -open=false
 ```
 
-| 参数 | 默认值 | 说明 |
-|---|---|---|
-| `-dir` | `~/.dblens-mcp/audit` | 扫描 JSONL 文件的目录 |
-| `-output` | 审计目录下带时间戳的 `audit-viewer-*.html` | 默认不覆盖已有文件。指定路径须以 `.html` 结尾，**同名文件会被覆盖**。 |
-| `-max-events` | `50000` | 内嵌事件数上限 |
-| `-max-embed-mb` | `32` | 内嵌事件 JSON 的大小上限（1 MB = 1,048,576 字节） |
-| `-open` | `true` | 自动在浏览器中打开报告 |
+命令会读取默认目录的本地 JSONL 日志，输出 HTML 文件路径并尝试在浏览器中打开。生成报告不需要 `--config`，也不需要连接 MySQL。仅连接客户端或列出可用工具不会创建日志。
 
-查看器从最新事件开始嵌入明细，达到任一上限即停止。任一上限设为 `0` 时只生成汇总统计。未筛选时统计覆盖全部有效事件；分页和筛选后的统计只基于内嵌事件。
+生成报告无需联网。打开报告时，浏览器会从 CDN 加载 Tailwind CSS，从 Google Fonts 加载字体和图标。断网时，部分样式和图标可能无法显示。
+
+想找出耗时较长的工具？在 **Statistics** 中按工具对比调用次数、成功率和 P95 耗时。响应大小和截断率只统计成功的 `query` 调用。
+
+![审计查看器的统计页：调用趋势、耗时分布、成功率和查询响应大小](docs/images/audit-viewer-statistics.png)
+
+> [!WARNING]
+> 默认不记录 SQL 原文。开启 `[audit]` 下的 `record_sql = true` 后，本地日志可能包含敏感数据或凭据，包括被拒绝的 SQL。分享日志或 HTML 报告前请检查内容。调用记录不能证明数据库事务已提交。
+
+<details>
+<summary>指定日志目录、保存报告或在无浏览器的环境中运行</summary>
+
+若自定义了 `audit.dir`，请用 `-dir` 指向该目录。需长期保存的报告应放在审计目录之外。指定 `-output` 会覆盖同名文件。
+
+```bash
+./dblens-mcp audit-viewer -dir /path/to/audit -output ./report.html -open=false
+```
+
+</details>
+
+### 日志版本与报告范围
+
+当前源码的查看器只读取 v3 日志，混合目录中的其他版本会被跳过。查看 v1 日志请使用 v0.2.0 查看器，查看 v2 日志请使用 v0.4.0 查看器。
+
+报告默认从最新事件开始嵌入明细，最多 50,000 条或 32 MiB，以先达到的上限为准。未筛选时，统计覆盖全部有效事件；筛选后的统计只覆盖已嵌入的事件。相对时间以浏览器当前时间为准，查看旧报告时可选择 **All time**。
+
+## 参考文档
+
+- [配置示例](config.example.toml) — 数据库连接、SSH 跳板机、查询限制、权限与审计保留策略。
+- [更新日志](CHANGELOG.md) — 各版本的功能变化与修复记录。
+- [发行版本](https://github.com/guosgbin/dblens-mcp/releases) — 下载对应平台的程序或查找旧版查看器。
+
+## 本地开发
+
+在仓库根目录构建并运行测试：
+
+```bash
+go build ./...
+go test ./... -timeout 180s
+```

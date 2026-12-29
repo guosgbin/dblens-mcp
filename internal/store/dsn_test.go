@@ -11,7 +11,17 @@ import (
 
 // The shipped example is the first thing a user copies, so it has to load.
 func TestExampleDSNLoads(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "config.example.toml"))
+	t.Setenv("DB_PASSWORD", "secret")
+	example := filepath.Join("..", "..", "config.example.toml")
+	direct, err := config.Load(example)
+	if err != nil {
+		t.Fatalf("load example configuration: %v", err)
+	}
+	want, err := MySQLConfig(direct)
+	if err != nil {
+		t.Fatalf("parse individual connection fields: %v", err)
+	}
+	data, err := os.ReadFile(example)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +36,7 @@ func TestExampleDSNLoads(t *testing.T) {
 		t.Fatal("config.example.toml has no commented dsn example")
 	}
 	path := filepath.Join(t.TempDir(), "config.toml")
-	body := "[source]\n" + strings.ReplaceAll(line, "${DB_PASSWORD}", "secret") + "\n"
+	body := "[source]\n" + line + "\n"
 	if err := os.WriteFile(path, []byte(body), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -39,8 +49,11 @@ func TestExampleDSNLoads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the example DSN is rejected by the driver: %v", err)
 	}
-	if mc.User != "app" || mc.DBName != "appdb" || mc.Addr != "127.0.0.1:3306" {
+	if mc.User != "app_ro" || mc.DBName != "appdb" || mc.Addr != "127.0.0.1:3306" || mc.Passwd != "secret" {
 		t.Fatalf("example DSN parsed as user=%q db=%q addr=%q", mc.User, mc.DBName, mc.Addr)
+	}
+	if mc.User != want.User || mc.DBName != want.DBName || mc.Addr != want.Addr || mc.Passwd != want.Passwd {
+		t.Fatal("example DSN and individual fields must describe the same connection")
 	}
 }
 

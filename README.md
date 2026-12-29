@@ -1,179 +1,212 @@
-# DB Lens MCP Server (`dblens-mcp`)
+<h1 align="center">DB Lens MCP Server</h1>
 
-[中文版](README.zh-CN.md)
+<p align="center">Let your AI assistant find MySQL tables and columns, inspect indexes, and run queries.<br>Read-only by default. Writes require explicit permission. Review tool calls locally.</p>
 
-`dblens-mcp` is a Go-based MySQL MCP server. It exposes tools over stdio, read-only by default; write and `EXPLAIN ANALYZE` tools are enabled only by explicit capability switches, with a bounded local call log.
+<p align="center">
+  <a href="https://github.com/guosgbin/dblens-mcp/releases"><img alt="Download a release" src="https://img.shields.io/badge/GitHub-Releases-24292f"></a>
+  <a href="go.mod"><img alt="Building from source requires Go 1.27.3 or later" src="https://img.shields.io/badge/Go-1.27.3%2B-007d9c"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-yellow"></a>
+</p>
 
-> Current scope: a stdio MCP server for MySQL. SQL optimization hints, scoring, and Redis support are planned directions, not shipped features.
+<p align="center">
+  <a href="#quick-start">Quick start</a> · <a href="#usage-examples">Usage examples</a> · <a href="#mcp-tools">MCP tools</a> · <a href="#security-and-permissions">Security and permissions</a> · <a href="#audit-viewer">Audit viewer</a> · <a href="#reference">Reference</a>
+</p>
 
-## Features
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-- MCP stdio transport built on `mcp-go` v1.10.0.
-- Read-only by default; write and `EXPLAIN ANALYZE` tools are enabled only by explicit capability switches. Write has two levels: ordinary writes need `write`, high-risk statements also need `dangerous_write`.
-- Schema intelligence: `search_schema` locates tables and columns by keyword across names and comments; `get_schema_context` fetches up to 8 tables' structure in one call.
-- SQL guardrails: each statement is parsed and judged by its structure, not by its first keyword. One statement only, no server-side file access; `query` rejects locking reads and `EXPLAIN ANALYZE`. Text that does not parse as one MySQL statement is refused.
-- Database scope: with `cross_database` off (the default), a statement may only name the configured database; `information_schema` is always allowed.
-- Direct MySQL connections or SSH-bastion connections (private key or agent).
-- Strict TOML config: unknown fields fail startup; connection and SSH fields support `${ENV_VAR}`, and missing variables fail startup.
-- Result limits at three levels: rows, cell characters, and total bytes; `truncation_reasons` tells the caller what to fetch next.
-- Local JSONL audit log with bounded metadata only, including each statement's type and risk level. By default no SQL text, result values, credentials or raw errors are stored; setting `[audit] record_sql = true` opts into recording the submitted SQL verbatim in the local audit file only (it may contain sensitive literals).
-- Audit viewer generates HTML reports from v3 logs, including response size and truncation statistics.
-- In server mode, stdout carries only MCP messages. Diagnostics go to stderr.
+## Highlights
 
-## Requirements
+- **Read-only by default** — Inspect schemas and query data as soon as you connect. Writes and `EXPLAIN ANALYZE` require explicit opt-in. High-risk writes require additional permission.
+- **Schema discovery** — Find tables by column name or comment, even if you don't know the table name. Fetch schemas for up to 8 tables at once.
+- **SQL checks** — DB Lens analyzes statement structure to determine the operation, risk level, and database scope. It rejects multiple statements in a single request and queries that lock rows.
+- **Result limits** — Cap rows, characters per cell, and response size separately so one query doesn't fill your assistant's context window.
+- **Private network access** — Connect directly to MySQL or through an SSH bastion host using a private key or SSH agent.
+- **Local auditing** — Track tool calls, duration, and error categories. By default, logs contain neither SQL text nor query result values.
+- **Local HTML reports** — Generate an HTML report from local logs to search events, apply filters, and explore statistics in your browser.
 
-- To build from source: Go 1.27.2 or newer.
-- To use the MCP server: a MySQL account and database, and an MCP client that can launch a stdio server.
+## Preview
+
+Why did `EXPLAIN ANALYZE` fail once and succeed the next time? The last two rows below tell the story: `query` rejected the request, while the separately enabled `explain` tool ran the query. Click any row in **Events** to inspect the call.
+
+![Audit viewer events in chronological order, showing the tool, operation, rows returned, duration, and status](docs/images/audit-viewer-events.png)
 
 ## Quick start
 
+You'll need a **dedicated read-only MySQL account** and an MCP client that can launch a local `stdio` server. The steps below use a direct MySQL connection.
+
+### 1. Get DB Lens
+
+Download the archive for your operating system and CPU architecture from [GitHub Releases](https://github.com/guosgbin/dblens-mcp/releases). Extract `dblens-mcp` (`dblens-mcp.exe` on Windows). You don't need Go to run a prebuilt binary.
+
+This README describes the current source tree. If you're using a release, follow the README and example configuration for that version. Older versions refuse to start if they encounter unknown configuration fields.
+
+<details>
+<summary>Build from source (Go 1.27.3 or later)</summary>
+
 ```bash
+git clone https://github.com/guosgbin/dblens-mcp.git
+cd dblens-mcp
 go build -o dblens-mcp .
-cp config.example.toml config.toml
-export DB_PASSWORD='your-password'
-./dblens-mcp --config ./config.toml
 ```
 
-The MCP server requires `--config` and supports only `--transport stdio`.
+On Windows, use `dblens-mcp.exe` as the output filename.
 
-Exit codes: `0` success, `1` runtime failure, `2` bad arguments or config.
+</details>
 
-## MCP client config
+### 2. Configure MySQL
+
+Create `config.toml` and replace the host, port, database, and username with your connection details. Leave `${DB_PASSWORD}` as written. DB Lens reads the environment variable at startup.
+
+```toml
+[source]
+host = "127.0.0.1"
+port = 3306
+database = "appdb"
+user = "app_ro"
+password = "${DB_PASSWORD}"
+```
+
+Using a DSN or an SSH bastion host? See the [full example configuration](config.example.toml). Restart DB Lens after changing the configuration.
+
+> [!WARNING]
+> Audit logs go to `~/.dblens-mcp/audit` by default. If you change `audit.dir`, choose a dedicated directory. At startup, the server deletes **all files** in that directory and its subdirectories that were last modified more than 30 days ago, including HTML reports. Adjust `retention_days` to change this period. Set it to `0` to disable cleanup without disabling logging.
+
+### 3. Connect your MCP client
+
+Add DB Lens as a local `stdio` server. If your client uses `mcpServers`, start with the example below. Replace both paths with **absolute paths** to the executable and configuration file.
 
 ```json
 {
   "mcpServers": {
     "dblens-mcp": {
       "command": "/absolute/path/to/dblens-mcp",
-      "args": ["--config", "/absolute/path/to/config.toml"],
-      "env": {
-        "DB_PASSWORD": "your-password"
-      }
+      "args": ["--config", "/absolute/path/to/config.toml"]
     }
   }
 }
 ```
 
-Inject secrets through the client environment instead of storing plaintext passwords.
+Use your client's secret or environment settings to pass `DB_PASSWORD` to the DB Lens process it launches. The server won't start if the variable is missing or empty. Running `export` in another terminal won't change the environment of a client that's already running.
 
-## Tools
+Save the configuration and reconnect. **Your client starts DB Lens** for you. You don't need to keep a separate terminal open.
 
-| Tool | Availability | Description |
-|---|---|---|
-| `list_tables` | Always | List tables with type and comment, keyset pagination |
-| `describe_table` | Always | Show columns with comments, indexes, foreign keys and table comment; optional DDL |
-| `search_schema` | Always | Search table/column names and comments for a keyword |
-| `get_schema_context` | Always | Fetch structure for up to 8 tables in one call |
-| `query` | Always | Run a read-only SQL query |
-| `execute` | `capabilities.write = true`; high-risk statements also need `capabilities.dangerous_write = true` | Run write SQL |
-| `explain` | `capabilities.explain_analyze = true` | Run `EXPLAIN ANALYZE`; the query is actually executed |
+### 4. Verify your first tool call
 
-Only enabled tools are registered. Unregistered tools are rejected before reaching a handler.
+Ask your AI assistant:
 
-By default `tools/list` returns the first five tools. Each switch adds one, for seven with both enabled. Annotations are hints, not permissions. Use `query` with plain `EXPLAIN SELECT ...` for estimates. `query` rejects `EXPLAIN ANALYZE` even when the separate `explain` tool is enabled to execute the query.
+> Use `list_tables` to list the tables visible in the current database and their comments. Inspect the schema only. Don't read any data from the tables.
 
-### Query result control
+Check that `list_tables` succeeded in your client. The result includes table names, types, and comments. An empty list is valid if no tables are visible.
 
-Select only the columns you need, then limit the sample. These `tools/call` parameters assume `orders.id` is the primary key:
+- **No tools listed?** Check both absolute paths, verify that the server process receives `DB_PASSWORD`, and review the server's standard error output in your client logs.
+- **Tools appear but the call fails?** Check the MySQL address, account permissions, and network connectivity. Discovering tools doesn't verify the database connection.
 
-```json
-{"name":"query","arguments":{"sql":"SELECT id, note FROM orders ORDER BY id","max_rows":2,"timeout_secs":3}}
-```
+## Usage examples
 
-Only `sql` is required. `max_rows` and `timeout_secs` (seconds) must be positive integers when supplied; `null` behaves like omission, and zero, negative numbers, fractions, booleans or strings return `invalid_input`. Omitted values inherit the global limits; larger values are capped. An earlier parent deadline wins. `max_rows` does not add `LIMIT` to SQL or guarantee less work for MySQL.
+Suppose you want to see recent orders but don't know the table names. Ask your assistant to explore the schema first, then read only the data you need:
 
-Complete results still contain only `rows`, `row_count` (rows delivered, not a total) and `truncated: false`. `truncated: true` means more than a row limit. Check **all** entries in `truncation_reasons`:
+| Goal | Example prompt |
+| --- | --- |
+| Find tables | Search table and column names and comments for “order”. Which tables are likely to hold orders and line items? |
+| Check relationships | Inspect the columns, indexes, and foreign keys of those two tables. Which relationships have foreign key constraints, and which are you inferring from column names alone? |
+| Fetch a small sample | From the orders table we identified, fetch the 10 most recent orders, newest first. Return only the order number, status, and creation time. |
+| Inspect the query plan | Run plain `EXPLAIN` on that query. Explain how many rows MySQL expects to scan and which indexes it plans to use. Don't run `EXPLAIN ANALYZE`. |
 
-| Reason | Example recovery |
-|---|---|
-| `rows` | Continue by stable key. If the last id was 2: `SELECT id, note FROM orders WHERE id > 2 ORDER BY id LIMIT 2` |
-| `cell_chars` | Text is a prefix; a JSON prefix may not parse. With the default limit, read the next slice: `SELECT SUBSTRING(note, 1001, 1000) FROM orders WHERE id = 1` |
-| `result_bytes` | Only whole rows fit, possibly none if the first is too large. Select fewer columns and rows: `SELECT id FROM orders WHERE id = 1` |
+## MCP tools
 
-With `cell_chars`, `truncated_cell_count` counts all shortened cells in delivered rows. If space permits, `truncated_cells` lists up to the first 20 positions (zero-based `row` and disambiguated `column`). Cancellation (`[cancelled]`) and timeout (`[query_timeout]`) return no partial results. **Neither guarantees rollback of a write. Never retry a write automatically.**
+DB Lens registers five tools by default:
 
-## Configuration
+| Tool | Purpose |
+| --- | --- |
+| `list_tables` | List tables, types, and comments with pagination |
+| `describe_table` | Inspect columns, indexes, foreign keys, and table comments, optionally including the `CREATE TABLE` statement |
+| `search_schema` | Search table and column names and comments by keyword |
+| `get_schema_context` | Fetch schemas for up to 8 tables in one call |
+| `query` | Run read-only queries or use plain `EXPLAIN` to see an estimated query plan |
 
-Copy `config.example.toml` to `config.toml`. Unknown fields fail startup.
+Two more tools are registered only when you [explicitly enable them](#security-and-permissions):
 
-- `[source]`: use either `dsn` or individual fields, not both. `name` is an optional audit label; secrets use `${ENV_VAR}`.
-- `[limits]`: `query_timeout = "10s"` (1s–5m), `max_rows = 1000` (1–10000), `pool_max_connections = 10`.
-- Old configurations inherit these `query`-only defaults on restart. Neither can be overridden per request:
-  - `max_cell_chars = 1000` (0–100000 Unicode code points; 0 disables only text shortening).
-  - `max_result_bytes = 262144` (1024–16777216; cannot be disabled). Counts UTF-8 bytes of the result JSON in `content[0].text`, including escapes and truncation metadata, not the MCP envelope.
-- `[capabilities]`: `write`, `dangerous_write`, `explain_analyze` and `cross_database` default to `false`. `dangerous_write` has no effect unless `write` is on. With `cross_database` off, statements may only name the configured database (compared with regard to letter case); `information_schema` is exempt.
-- `[audit]`: default directory is `<home>/.dblens-mcp/audit`; `retention_days` defaults to `30`; `record_sql` defaults to `false`. Setting `record_sql = true` records the verbatim SQL submitted to `query`, `execute` and `explain` (including refused calls) in the local JSONL file, and adds optional `sql` / `record_sql` fields to the v3 format. The recorded SQL may contain business-sensitive data or credentials; you are responsible for managing the local audit files. Diagnostic logs, tool responses and error messages still never print raw SQL.
+| Tool | Purpose | Required settings |
+| --- | --- | --- |
+| `execute` | Run writes, with additional authorization for high-risk statements | `write` for all writes, plus `dangerous_write` for high-risk writes |
+| `explain` | Run `EXPLAIN ANALYZE`, which **actually executes the query** | `explain_analyze` |
 
-Relative `audit.dir` paths resolve against the config file directory. Restart the server after changing the config.
+<details>
+<summary>Incomplete results? Check the default limits and how to fetch the rest</summary>
 
-> **Use a dedicated audit directory.** At startup, the server deletes **all files** in this directory and its subdirectories last modified more than `retention_days` days ago, including HTML reports. Save reports you want to keep outside this directory. Set `retention_days = 0` to disable cleanup without disabling logging.
+By default, `query` times out after 10 seconds and returns up to 1,000 rows, 1,000 Unicode code points per text cell, and 256 KiB of result JSON. Use `max_rows` and `timeout_secs` to lower the row limit and timeout for a single call. `max_rows` doesn't add a `LIMIT` clause to your SQL or guarantee that MySQL scans fewer rows.
 
-## Audit log
+`row_count` is the number of rows actually returned. If `truncated` is `true`, check **every reason** in `truncation_reasons`:
 
-At startup the server checks directory writability with a temporary file and
-immediately removes it. Connecting, initializing, or listing tools does not
-create a JSONL log. The first valid audit record creates the run's JSONL file;
-subsequent calls reuse it.
+| Reason | How to continue |
+| --- | --- |
+| `rows` | Use a stable, unique sort key such as the primary key. Fetch the next batch starting after the last key returned. |
+| `cell_chars` | Only the beginning of the text was returned. Use `SUBSTRING` to fetch it in chunks. Don't parse truncated JSON as a complete document. |
+| `result_bytes` | Request fewer columns or rows. If the first row alone exceeds the limit, you may get zero rows even when the query has matches. |
 
-Each call that reaches a tool handler produces one record, whether it succeeds
-or fails. Fields:
+</details>
 
-```text
-v, timestamp, run_id, seq, client, source, tool, operation, sql_risk, sql, record_sql, rows,
-duration_ms, ok, error, truncated, response_bytes, truncation_reasons, truncated_cell_count
-```
+## Security and permissions
 
-```json
-{"v":3,"timestamp":"2026-12-20T08:30:00.123Z","run_id":"9619a1de-5f3a-7fef-8dd7-bc689964d033","seq":2,"client":"demo","source":"mysql-dev","tool":"query","operation":"SELECT","sql_risk":"read_only","rows":1,"duration_ms":2,"ok":true,"truncated":false,"response_bytes":51,"truncation_reasons":[],"truncated_cell_count":0}
-```
+DB Lens disables writes by default. Requests for disabled tools never reach their handlers. Restrict the MySQL account's privileges as well. Don't use an administrator account in place of configuring permissions.
 
-`sql_risk` is the risk level of the statement (`read_only`, `write` or `dangerous`). It is left out when the statement has none, for example because it could not be parsed.
+| `[capabilities]` setting | Default | What it allows |
+| --- | --- | --- |
+| `write` | `false` | Ordinary writes, such as a single `INSERT ... VALUES` statement |
+| `dangerous_write` | `false` | With `write` enabled, permits high-risk operations such as schema changes and updates or deletes without an effective `WHERE` clause. Has no effect on its own. |
+| `explain_analyze` | `false` | Get actual execution plans through `explain`. The `query` tool still rejects `EXPLAIN ANALYZE`. |
+| `cross_database` | `false` | Access databases other than the configured one. `information_schema` is accessible by default. |
 
-`sql` and `record_sql` are optional v3 fields written only when `[audit] record_sql = true`: `record_sql: true` marks every SQL-tool call, and `sql` holds the verbatim submitted SQL when the call had SQL text up to 1 MiB. The report shows a one-line, 50-codepoint SQL preview in the events table and the full SQL in the event drawer.
+> [!CAUTION]
+> Cancelling a write or reaching a timeout **does not guarantee a rollback**. Check what actually changed before taking further action. Never retry a write automatically.
 
-This is local operation history, not compliance audit evidence. By default it never stores SQL text; with `record_sql = true` it stores the submitted SQL only, never result values, credentials or raw errors. Write failures are warned on stderr and never change tool responses.
+## Audit viewer
 
-Only successful `query` calls include the last four fields. Failures record the error category, not the diagnostic text. Column names and `truncated_cells` positions never enter logs or reports.
-
-## Audit log viewer
-
-**Upgrade:** The v0.5.0 Viewer reads only v3 logs. Mixed directories skip other versions and show counts by version on stderr and in the report. If other versions are found without any valid v3 events, the Viewer exits with code 1 without creating, opening or overwriting a report. For v1, use the v0.2.0 Viewer or existing HTML; for v2, use the v0.4.0 Viewer; for other versions, use a matching Viewer. `--version` changes only the displayed program version.
-
-Events shows Size and filters by Truncated for successful queries only. Open Details for exact bytes, reasons and counts. Statistics uses only successful queries for total size, average size and truncation rate, displaying `—` without samples.
-
-![Audit Viewer - Events](docs/images/audit-viewer-events.png)
-
-![Audit Viewer - Statistics](docs/images/audit-viewer-statistics.png)
-
-Generate a searchable HTML report with event details, filters, and statistics.
-The viewer reads local JSONL files and prints the report path to stdout.
-It needs no `--config`, MySQL connection, or running MCP server.
+After your first tool call, run this command from the directory containing the executable:
 
 ```bash
 ./dblens-mcp audit-viewer
-./dblens-mcp audit-viewer -dir /path/to/audit -output ./report.html
-./dblens-mcp audit-viewer -open=false
 ```
 
-| Flag | Default | Description |
-|---|---|---|
-| `-dir` | `~/.dblens-mcp/audit` | Directory to scan for JSONL files |
-| `-output` | Timestamped `audit-viewer-*.html` in the audit directory | The default name avoids collisions. A custom path must end in `.html` and **overwrites an existing file**. |
-| `-max-events` | `50000` | Maximum number of embedded events |
-| `-max-embed-mb` | `32` | Maximum size of embedded event JSON in MB (1 MB = 1,048,576 bytes) |
-| `-open` | `true` | Open the report in the browser |
+The viewer reads local JSONL logs from the default directory, prints the HTML report path, and tries to open the report in your browser. It doesn't need `--config` or a MySQL connection. Connecting a client or listing available tools alone doesn't create a log file.
 
-The viewer embeds the newest events until either limit is reached. Set either limit to `0` for a summary-only report. Unfiltered statistics cover all valid events; pagination and filtered statistics use only embedded events.
+You can generate the report without a network connection. When you open it, your browser loads Tailwind CSS from a CDN and fonts and icons from Google Fonts. Some styles and icons may be missing offline.
 
-## Development
+Which tools take the longest? In **Statistics**, compare call counts, success rates, and 95th-percentile (P95) durations by tool. Response size and truncation rate metrics include only successful `query` calls.
+
+![Audit viewer statistics showing call trends, duration distribution, success rates, and query response sizes](docs/images/audit-viewer-statistics.png)
+
+> [!WARNING]
+> SQL text logging is off by default. If you set `record_sql = true` under `[audit]`, local logs may contain sensitive data or credentials, even in rejected SQL statements. Review logs and HTML reports before sharing them. A tool call record does not prove that a database transaction committed.
+
+<details>
+<summary>Choose a log directory, save a report, or run without a browser</summary>
+
+If you customized `audit.dir`, point `-dir` to that directory. Save reports you want to keep outside the audit directory. Specifying `-output` overwrites any existing file at that path.
+
+```bash
+./dblens-mcp audit-viewer -dir /path/to/audit -output ./report.html -open=false
+```
+
+</details>
+
+### Log versions and report coverage
+
+The viewer built from the current source reads only v3 logs and skips other versions in mixed directories. Use viewer v0.2.0 for v1 logs and viewer v0.4.0 for v2 logs.
+
+By default, the report embeds event details newest first, up to 50,000 events or 32 MiB, whichever comes first. Unfiltered statistics cover all valid events. Filtered statistics cover only embedded events. Relative time ranges use your browser's current time. Select **All time** when reviewing an older report.
+
+## Reference
+
+- [Example configuration](config.example.toml) — Database connections, SSH bastion hosts, query limits, permissions, and audit log retention.
+- [Changelog](CHANGELOG.md) — Features and fixes by version.
+- [Releases](https://github.com/guosgbin/dblens-mcp/releases) — Download a binary for your platform or find an older viewer.
+
+## Local development
+
+Build and run the tests from the repository root:
 
 ```bash
 go build ./...
 go test ./... -timeout 180s
 ```
-
-## Roadmap
-
-- MySQL syntax-tree parsing
-- SQL optimization hints and scoring
-- Redis support
